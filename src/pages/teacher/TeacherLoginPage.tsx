@@ -9,6 +9,7 @@ import {
   LogIn,
   Presentation,
   ShieldCheck,
+  Video,
 } from 'lucide-react';
 import {
   fetchTeacherClasses,
@@ -99,6 +100,10 @@ export function TeacherLoginPage() {
                   <span>Bahan bacaan pendamping &amp; panduan mengajar IPAS Siklus Air</span>
                 </li>
                 <li className="flex items-start gap-2.5">
+                  <Video className="w-4 h-4 text-[#1677B8] shrink-0 mt-0.5" />
+                  <span>Video pembelajaran interaktif lengkap dengan kontrol putar &amp; layar penuh</span>
+                </li>
+                <li className="flex items-start gap-2.5">
                   <Presentation className="w-4 h-4 text-[#1677B8] shrink-0 mt-0.5" />
                   <span>Presentasi PPT 9 halaman siap layar penuh &amp; geser slide</span>
                 </li>
@@ -109,14 +114,24 @@ export function TeacherLoginPage() {
               </ul>
             </div>
 
-            <Link
-              to="/teacher/handbook"
-              onClick={() => audioService.playClick()}
-              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#F4C85A] hover:bg-[#e5b848] text-[#24394D] font-display font-extrabold text-sm transition-colors min-h-[48px]"
-            >
-              Buka Pegangan Guru
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <Link
+                to="/teacher/handbook"
+                onClick={() => audioService.playClick()}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#F4C85A] hover:bg-[#e5b848] text-[#24394D] font-display font-extrabold text-sm transition-colors min-h-[48px] whitespace-nowrap"
+              >
+                Buka Bahan Bacaan
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/teacher/handbook?tab=video"
+                onClick={() => audioService.playClick()}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#EAF4FB] hover:bg-[#dceefa] text-[#1677B8] font-display font-bold text-sm transition-colors min-h-[48px] whitespace-nowrap"
+              >
+                <Video className="w-4 h-4" />
+                Video Pembelajaran
+              </Link>
+            </div>
           </div>
 
           {/* Kartu 2: Portal Login Dasbor Guru */}

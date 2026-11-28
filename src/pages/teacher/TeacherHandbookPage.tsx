@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,12 +15,14 @@ import {
   Presentation,
   Sparkles,
   Users,
+  Video,
   ZoomIn,
   ZoomOut,
   X,
 } from 'lucide-react';
 import { LEARNING_MATERIALS } from '../../data/waterCycleData';
 import { audioService } from '../../services/audioService';
+import { VideoLearningPlayer } from '../../components/VideoLearningPlayer';
 
 interface PptSlide {
   page: number;
@@ -85,13 +87,16 @@ const TEACHER_PPT_SLIDES: PptSlide[] = [
   },
 ];
 
+const TEACHER_VIDEO_URL =
+  'https://res.cloudinary.com/dr3evkwcu/video/upload/v1793101546/cotpfiysejkrxetqtg5v.mp4';
+
 const TEACHER_LKPD_URL =
   'https://res.cloudinary.com/dr3evkwcu/image/upload/v1795735147/akzlp1jkxsfe8hmiq2tp.webp';
 
 const TEACHER_LKPD_DOWNLOAD_URL =
   'https://res.cloudinary.com/dr3evkwcu/image/upload/fl_attachment:LKPD-Siklus-Air-IPAS-Kelas-5/v1795735147/akzlp1jkxsfe8hmiq2tp.webp';
 
-type HandbookTab = 'bacaan' | 'ppt' | 'lkpd';
+type HandbookTab = 'bacaan' | 'video' | 'ppt' | 'lkpd';
 
 const READING_MODULES = [
   {
@@ -148,7 +153,30 @@ const DISCUSSION_PROMPTS = [
 ];
 
 export function TeacherHandbookPage() {
-  const [activeTab, setActiveTab] = useState<HandbookTab>('bacaan');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialParam = searchParams.get('tab');
+  const initialTab: HandbookTab =
+    initialParam === 'video' || initialParam === 'ppt' || initialParam === 'lkpd'
+      ? initialParam
+      : 'bacaan';
+
+  const [activeTab, setActiveTabState] = useState<HandbookTab>(initialTab);
+
+  const setActiveTab = useCallback(
+    (nextTab: HandbookTab) => {
+      setActiveTabState(nextTab);
+      setSearchParams(nextTab === 'bacaan' ? {} : { tab: nextTab }, { replace: true });
+    },
+    [setSearchParams],
+  );
+
+  useEffect(() => {
+    const param = searchParams.get('tab');
+    if (param === 'video' || param === 'ppt' || param === 'lkpd' || param === 'bacaan') {
+      setActiveTabState(param);
+    }
+  }, [searchParams]);
+
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isFullscreenDeck, setIsFullscreenDeck] = useState(false);
   const [slideError, setSlideError] = useState<Record<number, boolean>>({});
@@ -332,7 +360,7 @@ export function TeacherHandbookPage() {
             <div
               role="tablist"
               aria-label="Bagian Pegangan Guru"
-              className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-1.5 bg-[#EAF2F8] rounded-2xl border border-[#24394D]/10 self-start lg:self-auto"
+              className="inline-flex flex-wrap items-center gap-1.5 p-1.5 bg-[#EAF2F8] rounded-2xl border border-[#24394D]/10 self-start lg:self-auto"
             >
               <button
                 type="button"
@@ -350,6 +378,23 @@ export function TeacherHandbookPage() {
               >
                 <BookOpen className="w-4 h-4" />
                 Bahan Bacaan
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'video'}
+                onClick={() => {
+                  audioService.playClick();
+                  setActiveTab('video');
+                }}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-display font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'video'
+                    ? 'bg-[#1677B8] text-white shadow-xs'
+                    : 'text-[#24394D]/80 hover:text-[#1677B8] hover:bg-white/70'
+                }`}
+              >
+                <Video className="w-4 h-4" />
+                Video Pembelajaran
               </button>
               <button
                 type="button"
@@ -496,7 +541,7 @@ export function TeacherHandbookPage() {
               </div>
             </div>
 
-            {/* Shortcut ke PPT & LKPD */}
+            {/* Shortcut ke Video, PPT & LKPD */}
             <div className="bg-[#24394D] text-white rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start sm:items-center gap-3.5">
                 <Users className="w-6 h-6 text-[#F4C85A] shrink-0 mt-0.5 sm:mt-0" />
@@ -505,12 +550,23 @@ export function TeacherHandbookPage() {
                     Siap Mengajar dengan Smart Screen?
                   </h3>
                   <p className="text-xs sm:text-sm text-white/80">
-                    Lanjutkan langsung ke Presentasi PPT 9 Slide layar penuh atau unduh LKPD untuk
-                    dibagikan kepada peserta didik.
+                    Putar Video Pembelajaran, tampilkan Presentasi PPT 9 Slide layar penuh, atau
+                    unduh LKPD untuk dibagikan kepada peserta didik.
                   </p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioService.playClick();
+                    setActiveTab('video');
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#70C8E8] hover:bg-[#5ab8dc] text-[#24394D] font-display font-extrabold text-xs sm:text-sm cursor-pointer whitespace-nowrap"
+                >
+                  <Video className="w-4 h-4" />
+                  Putar Video Pembelajaran
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -538,7 +594,16 @@ export function TeacherHandbookPage() {
           </div>
         )}
 
-        {/* TAB 2: PRESENTASI PPT (9 SLIDE FULLSCREEN SMART SCREEN) */}
+        {/* TAB 2: VIDEO PEMBELAJARAN */}
+        {activeTab === 'video' && (
+          <VideoLearningPlayer
+            src={TEACHER_VIDEO_URL}
+            title="Video Pembelajaran Interaktif — Siklus Air (IPAS Kelas V)"
+            subtitle="Putar di depan kelas atau Smart Screen dengan navigasi garis waktu, skip ±10/±30 detik, kecepatan putar, dan mode layar penuh."
+          />
+        )}
+
+        {/* TAB 3: PRESENTASI PPT (9 SLIDE FULLSCREEN SMART SCREEN) */}
         {activeTab === 'ppt' && (
           <div className="space-y-6">
             {/* Toolbar Presentasi */}
