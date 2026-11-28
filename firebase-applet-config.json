@@ -1,12 +1,10 @@
 {
-  "projectId": "disco-effect-x07pf",
-  "appId": "1:230007678485:web:34799fbd8802b1fe3a901c",
-  "apiKey": "AIzaSyDQ2N0GRnijw-Znc6MvPh3zfvBAKx-YLXI",
-  "authDomain": "disco-effect-x07pf.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-8e6b4a10-707f-4270-bfb4-c97259a42eab",
-  "storageBucket": "disco-effect-x07pf.firebasestorage.app",
-  "messagingSenderId": "230007678485",
-  "measurementId": "",
-  "oAuthClientId": "230007678485-q82ic3r375pm1vl0m4v3qc5be775tqh9.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "projectId": "water-cycle-9a097",
+  "appId": "1:675158292912:web:ef42505f40ddd942aa7e75",
+  "apiKey": "AIzaSyDA1ZSYPgCqFirOkQlOPoF6gk6RrNIxsR8",
+  "authDomain": "water-cycle-9a097.firebaseapp.com",
+  "firestoreDatabaseId": "",
+  "storageBucket": "water-cycle-9a097.firebasestorage.app",
+  "messagingSenderId": "675158292912",
+  "measurementId": "G-28S7K3KD8M"
 }

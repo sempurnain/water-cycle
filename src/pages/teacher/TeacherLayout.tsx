@@ -34,7 +34,7 @@ export function TeacherLayout({
 
   const links = [
     { label: 'Ringkasan', to: '/teacher/dashboard', icon: LayoutDashboard },
-    { label: 'Pegangan Guru', to: '/teacher/handbook', icon: BookOpen },
+    { label: 'Perangkat Ajar Kelas', to: '/teacher/handbook', icon: BookOpen },
     { label: 'Kelola Kelas', to: '/teacher/classes', icon: School },
     { label: 'Kelola Siswa', to: '/teacher/students', icon: Users },
     { label: 'Sesi Kelas', to: '/teacher/sessions', icon: Monitor },

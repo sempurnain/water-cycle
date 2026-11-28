@@ -40,11 +40,11 @@ function AppShell() {
   useEffect(() => {
     testFirestoreConnection();
     const unsub = subscribeTeacherAuth(async (user) => {
-      if (user) {
+      if (user && user.emailVerified) {
         setTeacherAuth(
           {
             uid: user.uid,
-            name: user.displayName || 'Guru IPAS',
+            name: user.displayName || user.email?.split('@')[0] || 'Guru IPAS',
             email: user.email || '',
             schoolName: 'SD Nusantara',
             isDemo: false,

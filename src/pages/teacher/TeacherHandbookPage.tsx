@@ -344,15 +344,15 @@ export function TeacherHandbookPage() {
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-1.5 max-w-2xl">
               <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#1677B8]">
-                Pegangan Guru · IPAS Kelas V SD/MI
+                Perangkat Ajar Kelas · IPAS Kelas V SD/MI
               </p>
               <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#24394D]">
-                Panduan Mengajar, Slide PPT &amp; LKPD Siklus Air
+                Bahan Bacaan, Video, Slide PPT &amp; LKPD
               </h1>
               <p className="text-sm text-[#24394D]/75 leading-relaxed">
-                Lengkapi pembelajaran di kelas dengan bahan bacaan pendamping guru, presentasi PPT 9
-                halaman siap layar penuh Smart Screen, serta LKPD yang dapat dilihat dan diunduh
-                langsung.
+                Lengkapi pembelajaran di kelas dengan bahan bacaan pendamping guru, video
+                pembelajaran interaktif, presentasi PPT 9 halaman siap layar penuh Smart Screen,
+                serta LKPD yang dapat dilihat dan diunduh langsung.
               </p>
             </div>
 

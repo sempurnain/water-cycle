@@ -4,9 +4,13 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  Eye,
+  EyeOff,
   FileText,
   LayoutDashboard,
+  Lock,
   LogIn,
+  Mail,
   Presentation,
   ShieldCheck,
   Video,
@@ -15,23 +19,55 @@ import {
   fetchTeacherClasses,
   fetchTeacherSessions,
   fetchTeacherStudents,
-  signInTeacherWithGoogle,
+  signInTeacherWithEmail,
 } from '../../services/firebase';
 import { useAppStore } from '../../store/useAppStore';
 import { audioService } from '../../services/audioService';
 
+function mapAuthErrorMessage(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (msg.includes('EMAIL_NOT_VERIFIED')) {
+    return 'Email guru belum terverifikasi. Tautan verifikasi telah dikirim ke kotak masuk email Anda; silakan verifikasi terlebih dahulu lalu masuk kembali.';
+  }
+  if (
+    msg.includes('auth/invalid-credential') ||
+    msg.includes('auth/wrong-password') ||
+    msg.includes('auth/user-not-found')
+  ) {
+    return 'Email atau kata sandi salah, atau akun guru belum terdaftar.';
+  }
+  if (msg.includes('auth/invalid-email')) {
+    return 'Format alamat email tidak valid.';
+  }
+  if (msg.includes('auth/too-many-requests')) {
+    return 'Terlalu banyak percobaan masuk gagal. Silakan tunggu beberapa saat lalu coba lagi.';
+  }
+  if (msg.includes('auth/operation-not-allowed')) {
+    return 'Metode login Email & Kata Sandi belum diaktifkan di Firebase Console.';
+  }
+  if (msg.includes('auth/user-disabled')) {
+    return 'Akun guru ini sedang dinonaktifkan oleh pengelola.';
+  }
+  return 'Gagal masuk ke Dasbor Guru. Periksa kembali email, kata sandi, dan koneksi internet Anda.';
+}
+
 export function TeacherLoginPage() {
   const navigate = useNavigate();
   const { teacher, setTeacherAuth, setClasses, setStudents, setSessions } = useAppStore();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleGoogleLogin = async () => {
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
     audioService.playClick();
     setLoading(true);
     setError(null);
     try {
-      const profile = await signInTeacherWithGoogle();
+      const profile = await signInTeacherWithEmail(email, password);
       setTeacherAuth(profile, false);
       const [classes, students, sessions] = await Promise.all([
         fetchTeacherClasses(profile.uid),
@@ -43,12 +79,7 @@ export function TeacherLoginPage() {
       setSessions(sessions);
       navigate('/teacher/dashboard');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal masuk dengan Google.';
-      setError(
-        msg.includes('popup-closed')
-          ? 'Jendela login ditutup sebelum selesai. Silakan coba lagi.'
-          : `Login Google belum berhasil (${msg}). Silakan coba kembali dengan akun Google Anda.`,
-      );
+      setError(mapAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -66,15 +97,15 @@ export function TeacherLoginPage() {
             Pusat Pengajar &amp; Administrasi Kelas
           </h1>
           <p className="text-sm sm:text-base text-[#24394D]/75 leading-relaxed">
-            Pilih menu <strong>Pegangan Guru</strong> untuk bahan ajar, slide presentasi layar penuh
-            Smart Screen, dan LKPD, atau masuk ke <strong>Portal Login Dasbor Guru</strong> untuk
-            mengelola kelas dan laporan siswa.
+            Buka <strong>Perangkat Ajar Kelas</strong> untuk bahan bacaan, video pembelajaran,
+            presentasi PPT Smart Screen, dan LKPD, atau masuk ke{' '}
+            <strong>Portal Login Dasbor Guru</strong> dengan akun email terdaftar.
           </p>
         </div>
 
         {/* Dua Kartu Utama Portal Guru */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-          {/* Kartu 1: Pegangan Guru */}
+          {/* Kartu 1: Perangkat Ajar Kelas */}
           <div className="bg-white rounded-2xl border border-[#24394D]/12 p-7 sm:p-8 shadow-sm flex flex-col justify-between space-y-6">
             <div className="space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-[#FFF8E6] border border-[#F4C85A] text-[#8A6300] flex items-center justify-center">
@@ -83,14 +114,14 @@ export function TeacherLoginPage() {
 
               <div className="space-y-1.5">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-[#8A6300]">
-                  Perangkat Ajar Kelas V IPAS
+                  Pegangan Guru IPAS Kelas V
                 </p>
                 <h2 className="font-display text-2xl font-extrabold text-[#24394D]">
-                  Pegangan Guru
+                  Perangkat Ajar Kelas
                 </h2>
                 <p className="text-sm text-[#24394D]/75 leading-relaxed">
-                  Akses langsung perangkat ajar guru tanpa perlu login untuk persiapan mengajar dan
-                  presentasi di papan tulis interaktif (Smart Screen).
+                  Akses langsung seluruh perangkat ajar guru tanpa perlu login untuk persiapan
+                  mengajar dan presentasi di papan tulis interaktif (Smart Screen).
                 </p>
               </div>
 
@@ -114,27 +145,17 @@ export function TeacherLoginPage() {
               </ul>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <Link
-                to="/teacher/handbook"
-                onClick={() => audioService.playClick()}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#F4C85A] hover:bg-[#e5b848] text-[#24394D] font-display font-extrabold text-sm transition-colors min-h-[48px] whitespace-nowrap"
-              >
-                Buka Bahan Bacaan
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                to="/teacher/handbook?tab=video"
-                onClick={() => audioService.playClick()}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#EAF4FB] hover:bg-[#dceefa] text-[#1677B8] font-display font-bold text-sm transition-colors min-h-[48px] whitespace-nowrap"
-              >
-                <Video className="w-4 h-4" />
-                Video Pembelajaran
-              </Link>
-            </div>
+            <Link
+              to="/teacher/handbook"
+              onClick={() => audioService.playClick()}
+              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#F4C85A] hover:bg-[#e5b848] text-[#24394D] font-display font-extrabold text-sm transition-colors min-h-[48px]"
+            >
+              Perangkat Ajar Kelas
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
 
-          {/* Kartu 2: Portal Login Dasbor Guru */}
+          {/* Kartu 2: Portal Login Dasbor Guru (Email Terdaftar, Tanpa Pendaftaran Akun Baru) */}
           <div className="bg-white rounded-2xl border border-[#24394D]/12 p-7 sm:p-8 shadow-sm flex flex-col justify-between space-y-6">
             <div className="space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-[#EAF4FB] border border-[#70C8E8]/60 text-[#1677B8] flex items-center justify-center">
@@ -143,33 +164,87 @@ export function TeacherLoginPage() {
 
               <div className="space-y-1.5">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-[#1677B8]">
-                  Autentikasi Akun Google
+                  Autentikasi Akun Terdaftar
                 </p>
                 <h2 className="font-display text-2xl font-extrabold text-[#24394D]">
                   Portal Login Dasbor Guru
                 </h2>
                 <p className="text-sm text-[#24394D]/75 leading-relaxed">
-                  Masuk ke Dasbor Guru untuk mengelola kelas, daftar siswa, sesi papan interaktif
-                  Smartboard, bank soal evaluasi, dan laporan pembelajaran.
+                  Masuk menggunakan email dan kata sandi guru yang sudah terdaftar untuk mengelola
+                  kelas, siswa, sesi Smartboard, dan laporan belajar.
                 </p>
               </div>
 
               {error && (
-                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-900">
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-900 leading-relaxed">
                   {error}
                 </div>
               )}
 
-              <div className="pt-2 border-t border-[#24394D]/10 flex items-start gap-2.5 text-xs text-[#24394D]/75 leading-relaxed">
+              {teacher && !teacher.isDemo ? (
+                <div className="p-4 rounded-xl bg-[#EFF8EE] border border-[#83BC7A]/50 space-y-1">
+                  <p className="text-xs font-extrabold text-[#3E7537]">Sesi Guru Aktif</p>
+                  <p className="text-sm font-bold text-[#24394D]">{teacher.name}</p>
+                  <p className="text-xs text-[#24394D]/70">{teacher.email}</p>
+                </div>
+              ) : (
+                <form id="teacher-email-login-form" onSubmit={handleEmailLogin} className="space-y-3.5">
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-bold text-[#24394D]/80">Email Guru</span>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-[#24394D]/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="nama@sekolah.sch.id"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#24394D]/20 text-sm text-[#24394D] focus:outline-none focus:border-[#1677B8]"
+                      />
+                    </div>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-bold text-[#24394D]/80">Kata Sandi</span>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-[#24394D]/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Masukkan kata sandi"
+                        className="w-full pl-10 pr-11 py-2.5 rounded-xl border border-[#24394D]/20 text-sm text-[#24394D] focus:outline-none focus:border-[#1677B8]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#24394D]/50 hover:text-[#1677B8] cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </label>
+                </form>
+              )}
+
+              <div className="pt-2 border-t border-[#24394D]/10 flex items-start gap-2.5 text-xs text-[#24394D]/70 leading-relaxed">
                 <ShieldCheck className="w-4 h-4 text-[#83BC7A] shrink-0 mt-0.5" />
                 <p>
-                  Seluruh data kelas, siswa, sesi kelas, dan bank soal tersimpan secara permanen dan
-                  aman melalui Cloud Firestore menggunakan akun Google Anda.
+                  Hanya akun guru yang sudah didaftarkan oleh pengelola di Firebase yang dapat
+                  masuk. Penambahan atau pembuatan akun baru dari halaman ini dinonaktifkan.
                 </p>
               </div>
             </div>
 
-            <div className="space-y-2.5">
+            <div>
               {teacher && !teacher.isDemo ? (
                 <Link
                   to="/teacher/dashboard"
@@ -177,19 +252,17 @@ export function TeacherLoginPage() {
                   className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#1677B8] hover:bg-[#126298] text-white font-display font-bold text-sm transition-colors min-h-[48px]"
                 >
                   <LayoutDashboard className="w-4 h-4" />
-                  Buka Dasbor Guru ({teacher.name})
+                  Buka Dasbor Guru
                 </Link>
               ) : (
                 <button
-                  type="button"
+                  type="submit"
+                  form="teacher-email-login-form"
                   disabled={loading}
-                  onClick={handleGoogleLogin}
                   className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#1677B8] disabled:opacity-60 text-white font-display font-bold text-sm hover:bg-[#126298] transition-colors min-h-[48px] cursor-pointer"
                 >
                   <LogIn className="w-5 h-5" />
-                  {loading
-                    ? 'Menghubungkan ke Akun Google...'
-                    : 'Masuk dengan Akun Google Guru'}
+                  {loading ? 'Memeriksa Akun...' : 'Masuk ke Dasbor Guru'}
                 </button>
               )}
             </div>

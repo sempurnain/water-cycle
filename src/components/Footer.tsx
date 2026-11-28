@@ -83,7 +83,7 @@ export function Footer() {
               </li>
               <li>
                 <Link to="/teacher/handbook" className="hover:text-[#F4C85A] transition-colors">
-                  Pegangan Guru (Bacaan, PPT &amp; LKPD)
+                  Perangkat Ajar Kelas (Bacaan, Video, PPT &amp; LKPD)
                 </Link>
               </li>
               <li>

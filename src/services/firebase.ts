@@ -3,6 +3,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  sendEmailVerification,
   signOut,
   onAuthStateChanged,
   User,
@@ -129,6 +131,57 @@ export async function signInTeacherWithGoogle(): Promise<TeacherProfile> {
       uid: user.uid,
       name: String(data.name || user.displayName || 'Guru IPAS'),
       email: String(data.email || user.email || ''),
+      schoolName: String(data.schoolName || 'SD Nusantara'),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, teacherPath);
+  }
+}
+
+export async function signInTeacherWithEmail(
+  email: string,
+  password: string,
+): Promise<TeacherProfile> {
+  const trimmedEmail = email.trim();
+  const result = await signInWithEmailAndPassword(auth, trimmedEmail, password);
+  const user = result.user;
+
+  if (!user.emailVerified) {
+    await sendEmailVerification(user).catch(() => {});
+    await signOut(auth).catch(() => {});
+    throw new Error('EMAIL_NOT_VERIFIED');
+  }
+
+  const teacherPath = `teachers/${user.uid}`;
+  try {
+    const ref = doc(db, 'teachers', user.uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const fallbackName = (user.displayName || trimmedEmail.split('@')[0] || 'Guru IPAS').slice(
+        0,
+        100,
+      );
+      const newTeacher = {
+        uid: user.uid,
+        name: fallbackName,
+        email: (user.email || trimmedEmail).slice(0, 160),
+        schoolName: 'SD Nusantara',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(ref, newTeacher);
+      return {
+        uid: user.uid,
+        name: newTeacher.name,
+        email: newTeacher.email,
+        schoolName: newTeacher.schoolName,
+      };
+    }
+    const data = snap.data();
+    return {
+      uid: user.uid,
+      name: String(data.name || user.displayName || 'Guru IPAS'),
+      email: String(data.email || user.email || trimmedEmail),
       schoolName: String(data.schoolName || 'SD Nusantara'),
     };
   } catch (error) {
