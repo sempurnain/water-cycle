@@ -155,9 +155,23 @@ function AppShell() {
             fetchTeacherSessions(user.uid),
           ]);
           if (mounted) {
-            setClasses(teacherClasses);
-            setStudents(teacherStudents);
-            setSessions(teacherSessions);
+            if (teacherClasses.length > 0) {
+              setClasses(teacherClasses);
+            }
+            if (teacherStudents.length > 0) {
+              const currentStudents = useAppStore.getState().students;
+              const genderLookup = new Map(
+                currentStudents.map((st) => [st.id, st.gender]),
+              );
+              const mergedStudents = teacherStudents.map((st) => ({
+                ...st,
+                gender: st.gender || genderLookup.get(st.id),
+              }));
+              setStudents(mergedStudents);
+            }
+            if (teacherSessions.length > 0) {
+              setSessions(teacherSessions);
+            }
           }
         } catch {
           // Handled safely via ErrorBoundary or fallback

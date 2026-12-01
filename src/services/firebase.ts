@@ -314,21 +314,45 @@ export async function fetchTeacherStudents(teacherId: string): Promise<StudentRe
 export async function saveTeacherStudent(student: StudentRecord): Promise<void> {
   const path = `students/${student.id}`;
   try {
-    await setDoc(doc(db, 'students', student.id), {
-      teacherId: student.teacherId,
-      classId: student.classId,
-      nickname: student.nickname.slice(0, 60),
-      studentNumber: student.studentNumber.slice(0, 20),
-      totalScore: Math.max(0, Math.floor(student.totalScore)),
-      totalStars: Math.max(0, Math.floor(student.totalStars)),
-      level: Math.max(1, Math.floor(student.level)),
-      evaluationAverage: Math.max(0, Math.min(100, Math.floor(student.evaluationAverage))),
-      missionsCompleted: Math.max(0, Math.min(50, Math.floor(student.missionsCompleted))),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    const refDoc = doc(db, 'students', student.id);
+    const snap = await getDoc(refDoc);
+    if (snap.exists()) {
+      await updateDoc(refDoc, {
+        nickname: student.nickname.slice(0, 60),
+        studentNumber: student.studentNumber.slice(0, 20),
+        totalScore: Math.max(0, Math.floor(student.totalScore)),
+        totalStars: Math.max(0, Math.floor(student.totalStars)),
+        level: Math.max(1, Math.min(100, Math.floor(student.level))),
+        evaluationAverage: Math.max(0, Math.min(100, Math.floor(student.evaluationAverage))),
+        missionsCompleted: Math.max(0, Math.min(50, Math.floor(student.missionsCompleted))),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(refDoc, {
+        teacherId: student.teacherId,
+        classId: student.classId,
+        nickname: student.nickname.slice(0, 60),
+        studentNumber: student.studentNumber.slice(0, 20),
+        totalScore: Math.max(0, Math.floor(student.totalScore)),
+        totalStars: Math.max(0, Math.floor(student.totalStars)),
+        level: Math.max(1, Math.min(100, Math.floor(student.level))),
+        evaluationAverage: Math.max(0, Math.min(100, Math.floor(student.evaluationAverage))),
+        missionsCompleted: Math.max(0, Math.min(50, Math.floor(student.missionsCompleted))),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteTeacherStudent(studentId: string): Promise<void> {
+  const path = `students/${studentId}`;
+  try {
+    await deleteDoc(doc(db, 'students', studentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

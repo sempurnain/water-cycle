@@ -34,6 +34,7 @@ import {
 } from '../types';
 import { AvatarBadge, AvatarPicker, AvatarSvg } from '../components/adventure/AvatarBadge';
 import { ScenicGameBackdrop } from '../components/adventure/ScenicGameBackdrop';
+import { StudentSearchInput } from '../components/adventure/StudentSearchInput';
 import { detectMultiTouchSupport, getSquadRolesForCount } from '../engine/questionEngine';
 import { audioService } from '../services/audioService';
 
@@ -56,8 +57,6 @@ export function GameCenterPage() {
     setGameSettings,
     classes,
     firebaseLeaderboardEntries,
-    firebaseLeaderboardStatus,
-    currentPlayerUid,
   } = useAppStore();
 
   const totalLeaderboardCount = useMemo(() => {
@@ -301,23 +300,6 @@ export function GameCenterPage() {
                 Ketuk salah satu mode di bawah untuk mengatur pemain dan tantangan.
               </p>
             </div>
-            <span
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border backdrop-blur-sm ${
-                firebaseLeaderboardStatus === 'ONLINE'
-                  ? 'bg-emerald-950/65 border-emerald-300/60 text-emerald-100'
-                  : firebaseLeaderboardStatus === 'ERROR'
-                    ? 'bg-red-950/75 border-red-300/60 text-red-100'
-                    : 'bg-amber-950/65 border-amber-300/60 text-amber-100'
-              }`}
-            >
-              {firebaseLeaderboardStatus === 'ONLINE'
-                ? `ONLINE · Realtime Database Aktif${currentPlayerUid ? ` (UID: ${currentPlayerUid.slice(0, 6)}…)` : ''}`
-                : firebaseLeaderboardStatus === 'CONNECTING'
-                  ? 'CONNECTING · Menghubungkan Realtime Database...'
-                  : firebaseLeaderboardStatus === 'OFFLINE'
-                    ? 'OFFLINE · Skor Tetap Aman & Auto-Sync'
-                    : 'ERROR · Cek Rules / Auth Firebase'}
-            </span>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
@@ -406,29 +388,34 @@ export function GameCenterPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
               <div className="lg:col-span-7 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label className="block">
+                  <div className="block">
                     <span className="block text-xs font-bold text-[#24394D]/80 mb-1.5">
-                      Nama Siswa
+                      Cari / Nama Siswa Kelas 5
                     </span>
-                    <input
-                      type="text"
-                      maxLength={36}
+                    <StudentSearchInput
                       value={soloNick}
-                      onChange={(e) => setSoloNick(e.target.value)}
-                      placeholder="Contoh: Raka"
-                      className="w-full px-4 py-3 rounded-xl border border-[#24394D]/20 text-sm font-bold focus:outline-none focus:border-[#1677B8]"
+                      maxLength={60}
+                      onChange={(val) => setSoloNick(val)}
+                      onSelectStudent={(stu, clsName) => {
+                        audioService.playClick();
+                        const shortClass = clsName.replace(/^Kelas\s*/i, '').trim();
+                        setSoloNick(stu.nickname);
+                        setSoloNum(`${stu.studentNumber} / ${shortClass}`);
+                        setGameSettings({ classId: stu.classId });
+                      }}
+                      placeholder="Ketik nama siswa 5A / 5B..."
                     />
-                  </label>
+                  </div>
                   <label className="block">
                     <span className="block text-xs font-bold text-[#24394D]/80 mb-1.5">
                       Nomor Absen / Kelas
                     </span>
                     <input
                       type="text"
-                      maxLength={14}
+                      maxLength={20}
                       value={soloNum}
                       onChange={(e) => setSoloNum(e.target.value)}
-                      placeholder="Contoh: 07 / 5A"
+                      placeholder="Contoh: 01 / 5A"
                       className="w-full px-4 py-3 rounded-xl border border-[#24394D]/20 text-sm font-bold focus:outline-none focus:border-[#1677B8]"
                     />
                   </label>
@@ -461,7 +448,7 @@ export function GameCenterPage() {
                     </span>
                   </p>
                   <p className="text-[#4F8A47] font-bold">
-                    Setiap jawaban benar menambah Water Energy & Lencana!
+                    Setiap jawaban benar menambah Water Energy &amp; Lencana!
                   </p>
                 </div>
               </div>
@@ -479,13 +466,19 @@ export function GameCenterPage() {
                       <span className="block text-xs font-extrabold text-[#1677B8] mb-1">
                         PEMAIN 1 (PANEL KIRI SMARTBOARD)
                       </span>
-                      <input
-                        type="text"
-                        maxLength={28}
+                      <StudentSearchInput
                         value={p1Name}
-                        onChange={(e) => setP1Name(e.target.value)}
-                        placeholder="Nama Pemain 1"
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#24394D]/20 text-sm font-bold"
+                        maxLength={60}
+                        onChange={(val) => setP1Name(val)}
+                        onSelectStudent={(stu) => {
+                          audioService.playClick();
+                          setP1Name(stu.nickname);
+                          if (!gameSettings.classId) {
+                            setGameSettings({ classId: stu.classId });
+                          }
+                        }}
+                        placeholder="Ketik nama Pemain 1 (5A / 5B)..."
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#24394D]/20 text-sm font-bold focus:outline-none focus:border-[#1677B8]"
                       />
                     </div>
                   </div>
@@ -506,13 +499,19 @@ export function GameCenterPage() {
                       <span className="block text-xs font-extrabold text-[#9A6700] mb-1">
                         PEMAIN 2 (PANEL KANAN SMARTBOARD)
                       </span>
-                      <input
-                        type="text"
-                        maxLength={28}
+                      <StudentSearchInput
                         value={p2Name}
-                        onChange={(e) => setP2Name(e.target.value)}
-                        placeholder="Nama Pemain 2"
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#24394D]/20 text-sm font-bold"
+                        maxLength={60}
+                        onChange={(val) => setP2Name(val)}
+                        onSelectStudent={(stu) => {
+                          audioService.playClick();
+                          setP2Name(stu.nickname);
+                          if (!gameSettings.classId) {
+                            setGameSettings({ classId: stu.classId });
+                          }
+                        }}
+                        placeholder="Ketik nama Pemain 2 (5A / 5B)..."
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#24394D]/20 text-sm font-bold focus:outline-none focus:border-[#1677B8]"
                       />
                     </div>
                   </div>
@@ -633,16 +632,25 @@ export function GameCenterPage() {
                           <span className="text-[10px] font-extrabold text-[#1677B8]">
                             Anggota {idx + 1} · {squadRoles[idx % squadRoles.length].role}
                           </span>
-                          <input
-                            type="text"
-                            maxLength={24}
+                          <StudentSearchInput
+                            compact
+                            maxLength={60}
                             value={m.name}
-                            onChange={(e) => {
+                            onChange={(val) => {
                               const next = [...squadTeamsConfig.team1Members];
-                              next[idx] = { ...m, name: e.target.value };
+                              next[idx] = { ...m, name: val };
                               setSquadTeamsConfig({ ...squadTeamsConfig, team1Members: next });
                             }}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-[#24394D]/15 text-xs font-bold"
+                            onSelectStudent={(stu) => {
+                              audioService.playClick();
+                              const next = [...squadTeamsConfig.team1Members];
+                              next[idx] = { ...m, name: stu.nickname };
+                              setSquadTeamsConfig({ ...squadTeamsConfig, team1Members: next });
+                              if (!gameSettings.classId) {
+                                setGameSettings({ classId: stu.classId });
+                              }
+                            }}
+                            placeholder="Cari nama siswa..."
                           />
                         </div>
                       ))}
@@ -679,16 +687,25 @@ export function GameCenterPage() {
                           <span className="text-[10px] font-extrabold text-[#4F8A47]">
                             Anggota {idx + 1} · {squadRoles[idx % squadRoles.length].role}
                           </span>
-                          <input
-                            type="text"
-                            maxLength={24}
+                          <StudentSearchInput
+                            compact
+                            maxLength={60}
                             value={m.name}
-                            onChange={(e) => {
+                            onChange={(val) => {
                               const next = [...squadTeamsConfig.team2Members];
-                              next[idx] = { ...m, name: e.target.value };
+                              next[idx] = { ...m, name: val };
                               setSquadTeamsConfig({ ...squadTeamsConfig, team2Members: next });
                             }}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-[#24394D]/15 text-xs font-bold"
+                            onSelectStudent={(stu) => {
+                              audioService.playClick();
+                              const next = [...squadTeamsConfig.team2Members];
+                              next[idx] = { ...m, name: stu.nickname };
+                              setSquadTeamsConfig({ ...squadTeamsConfig, team2Members: next });
+                              if (!gameSettings.classId) {
+                                setGameSettings({ classId: stu.classId });
+                              }
+                            }}
+                            placeholder="Cari nama siswa..."
                           />
                         </div>
                       ))}

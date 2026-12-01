@@ -203,6 +203,7 @@ export interface StudentRecord {
   classId: string;
   nickname: string;
   studentNumber: string;
+  gender?: 'L' | 'P';
   totalScore: number;
   totalStars: number;
   level: number;

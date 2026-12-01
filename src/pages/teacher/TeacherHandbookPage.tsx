@@ -23,6 +23,8 @@ import {
 import { LEARNING_MATERIALS } from '../../data/waterCycleData';
 import { audioService } from '../../services/audioService';
 import { VideoLearningPlayer } from '../../components/VideoLearningPlayer';
+import { useAppStore } from '../../store/useAppStore';
+import { TeacherLayout } from './TeacherLayout';
 
 interface PptSlide {
   page: number;
@@ -153,6 +155,7 @@ const DISCUSSION_PROMPTS = [
 ];
 
 export function TeacherHandbookPage() {
+  const { teacher } = useAppStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialParam = searchParams.get('tab');
   const initialTab: HandbookTab =
@@ -316,30 +319,32 @@ export function TeacherHandbookPage() {
     }
   };
 
-  return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F4F7FA] text-[#24394D]">
+  const content = (
+    <div className={teacher ? 'space-y-6 text-[#24394D]' : 'min-h-[calc(100vh-4rem)] bg-[#F4F7FA] text-[#24394D]'}>
       {/* Header Pegangan Guru */}
-      <div className="bg-white border-b border-[#24394D]/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link
-              to="/teacher/login"
-              onClick={() => audioService.playClick()}
-              className="inline-flex items-center gap-2 text-sm font-bold text-[#1677B8] hover:underline"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Kembali ke Portal Guru
-            </Link>
+      <div className={teacher ? 'bg-white rounded-2xl border border-[#24394D]/10' : 'bg-white border-b border-[#24394D]/10'}>
+        <div className={teacher ? 'px-5 sm:px-6 py-5 space-y-4' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5'}>
+          {!teacher && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Link
+                to="/teacher/login"
+                onClick={() => audioService.playClick()}
+                className="inline-flex items-center gap-2 text-sm font-bold text-[#1677B8] hover:underline"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Kembali ke Portal Guru
+              </Link>
 
-            <Link
-              to="/teacher/login"
-              onClick={() => audioService.playClick()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#24394D] text-white font-display font-bold text-xs sm:text-sm hover:bg-[#1b2c3c] transition-colors whitespace-nowrap"
-            >
-              Portal Login Dasbor Guru
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
+              <Link
+                to="/teacher/login"
+                onClick={() => audioService.playClick()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#24394D] text-white font-display font-bold text-xs sm:text-sm hover:bg-[#1b2c3c] transition-colors whitespace-nowrap"
+              >
+                Portal Login Dasbor Guru
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          )}
 
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-1.5 max-w-2xl">
@@ -436,7 +441,7 @@ export function TeacherHandbookPage() {
       </div>
 
       {/* Konten Utama */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className={teacher ? 'space-y-8' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8'}>
         {/* TAB 1: BAHAN BACAAN GURU */}
         {activeTab === 'bacaan' && (
           <div className="space-y-8">
@@ -1074,4 +1079,10 @@ export function TeacherHandbookPage() {
       )}
     </div>
   );
+
+  if (teacher) {
+    return <TeacherLayout title="Perangkat Ajar Kelas">{content}</TeacherLayout>;
+  }
+
+  return content;
 }

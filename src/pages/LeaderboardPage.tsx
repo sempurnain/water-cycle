@@ -10,19 +10,14 @@ import {
   GraduationCap,
   Clock,
   CheckCircle2,
-  Trash2,
   Play,
   AlertTriangle,
-  Wifi,
-  WifiOff,
-  Loader2,
   RefreshCw,
   Award,
   HardDrive,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import {
-  FirebaseRealtimeStatus,
   GameMode,
   GameSessionRecord,
   LeaderboardEntry,
@@ -36,35 +31,8 @@ import { saveGameResultToRealtimeDatabase } from '../services/firebase';
 type LeaderboardTab = 'solo' | 'duel' | 'squad' | 'classroom';
 type TimeFilter = 'all' | 'today' | 'week';
 
-const STATUS_BADGE_STYLES: Record<
-  FirebaseRealtimeStatus,
-  { label: string; desc: string; className: string }
-> = {
-  ONLINE: {
-    label: 'ONLINE',
-    desc: 'Realtime Database Terhubung',
-    className: 'bg-emerald-500/25 border-emerald-300/70 text-white',
-  },
-  CONNECTING: {
-    label: 'CONNECTING',
-    desc: 'Menghubungkan ke Realtime Database...',
-    className: 'bg-amber-400/20 border-amber-200/60 text-white',
-  },
-  OFFLINE: {
-    label: 'OFFLINE',
-    desc: 'Tidak Ada Koneksi Internet',
-    className: 'bg-slate-900/40 border-white/30 text-white/90',
-  },
-  ERROR: {
-    label: 'ERROR',
-    desc: 'Periksa Rules / Anonymous Auth Firebase',
-    className: 'bg-red-500/35 border-red-300/75 text-white',
-  },
-};
-
 export function LeaderboardPage() {
   const {
-    leaderboardEntries,
     firebaseLeaderboardEntries,
     firebaseGameSessions,
     firebaseLeaderboardStatus,
@@ -74,7 +42,6 @@ export function LeaderboardPage() {
     classes,
     markSessionSyncedToRealtimeDb,
     setFirebaseStatus,
-    clearDemoLeaderboard,
   } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<LeaderboardTab>('solo');
@@ -82,7 +49,6 @@ export function LeaderboardPage() {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedClassId, setSelectedClassId] = useState<string>('all');
-  const [confirmClear, setConfirmClear] = useState(false);
   const [syncingLocal, setSyncingLocal] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
@@ -309,8 +275,6 @@ export function LeaderboardPage() {
     else setModeFilter('all');
   };
 
-  const statusMeta = STATUS_BADGE_STYLES[firebaseLeaderboardStatus];
-
   return (
     <ScenicGameBackdrop preset="leaderboard" tone="emerald" className="py-8 sm:py-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
@@ -319,7 +283,7 @@ export function LeaderboardPage() {
           <div className="space-y-2">
             <p className="inline-flex items-center gap-2 text-xs font-extrabold tracking-widest uppercase text-[#F4C85A]">
               <Trophy className="w-4 h-4" />
-              <span>Online Leaderboard · Firebase Realtime Database</span>
+              <span>Leaderboard WATER CYCLE</span>
             </p>
             <h1 className="font-hero text-3xl sm:text-5xl font-bold tracking-wide">
               WATER CYCLE LEADERBOARD
@@ -330,26 +294,6 @@ export function LeaderboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* 4-STATE CONNECTION STATUS INDICATOR */}
-            <div
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-extrabold ${statusMeta.className}`}
-            >
-              {firebaseLeaderboardStatus === 'ONLINE' && (
-                <Wifi className="w-4 h-4 text-emerald-200" />
-              )}
-              {firebaseLeaderboardStatus === 'CONNECTING' && (
-                <Loader2 className="w-4 h-4 animate-spin text-amber-200" />
-              )}
-              {firebaseLeaderboardStatus === 'OFFLINE' && (
-                <WifiOff className="w-4 h-4 text-white/80" />
-              )}
-              {firebaseLeaderboardStatus === 'ERROR' && (
-                <AlertTriangle className="w-4 h-4 text-red-200" />
-              )}
-              <span>
-                {statusMeta.label} · {statusMeta.desc}
-              </span>
-            </div>
 
             {unsyncedLocalSessions.length > 0 && (
               <button
@@ -511,16 +455,6 @@ export function LeaderboardPage() {
               })}
             </div>
 
-            {(leaderboardEntries.length > 0 || gameSessions.length > 0) && (
-              <button
-                type="button"
-                onClick={() => setConfirmClear(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Bersihkan Cache Lokal</span>
-              </button>
-            )}
           </div>
 
           {/* Search & Period Filters */}
@@ -953,40 +887,6 @@ export function LeaderboardPage() {
           </>
         )}
       </div>
-
-      {/* CONFIRM CLEAR LOCAL CACHE DIALOG */}
-      {confirmClear && (
-        <div className="fixed inset-0 z-50 bg-[#24394D]/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 border border-[#24394D]/15 shadow-xl">
-            <div className="flex items-center gap-2 text-red-700 font-display font-extrabold text-lg">
-              <AlertTriangle className="w-5 h-5" />
-              <span>Hapus Cache Lokal Perangkat?</span>
-            </div>
-            <p className="text-xs sm:text-sm text-[#24394D]/75">
-              Catatan lokal di browser ini akan dikosongkan. Data yang sudah tersinkron ke Firebase Realtime Database tetap aman di server online.
-            </p>
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => setConfirmClear(false)}
-                className="flex-1 py-2.5 rounded-xl bg-[#F4F7FA] text-xs font-extrabold text-[#24394D] cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  clearDemoLeaderboard();
-                  setConfirmClear(false);
-                }}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 text-xs font-extrabold text-white cursor-pointer"
-              >
-                Ya, Hapus
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </ScenicGameBackdrop>
   );
 }

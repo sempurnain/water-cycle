@@ -24,120 +24,38 @@ import {
   TeacherProfile,
 } from '../types';
 import { EVALUATION_QUESTIONS } from '../data/waterCycleData';
+import {
+  DEFAULT_GRADE5_CLASSES,
+  DEFAULT_GRADE5_STUDENTS,
+  KELAS_5A_ID,
+} from '../data/grade5Students';
 import { audioService } from '../services/audioService';
 
-const DEMO_CLASSES: ClassroomClass[] = [
+const DEFAULT_SESSIONS: ClassroomSession[] = [
   {
-    id: 'demo-kelas-5a',
-    teacherId: 'demo-teacher',
-    name: 'Kelas V-A SD Nusantara (DEMO)',
-    grade: 'Kelas 5 SD',
-    academicYear: '2025/2026',
-    studentCount: 6,
-    createdAt: '2026-08-01T08:00:00Z',
-  },
-  {
-    id: 'demo-kelas-5b',
-    teacherId: 'demo-teacher',
-    name: 'Kelas V-B SD Nusantara (DEMO)',
-    grade: 'Kelas 5 SD',
-    academicYear: '2025/2026',
-    studentCount: 4,
-    createdAt: '2026-08-01T08:10:00Z',
-  },
-];
-
-const DEMO_STUDENTS: StudentRecord[] = [
-  {
-    id: 'stu-1',
-    teacherId: 'demo-teacher',
-    classId: 'demo-kelas-5a',
-    nickname: 'Raka',
-    studentNumber: '01',
-    totalScore: 840,
-    totalStars: 14,
-    level: 4,
-    evaluationAverage: 90,
-    missionsCompleted: 5,
-  },
-  {
-    id: 'stu-2',
-    teacherId: 'demo-teacher',
-    classId: 'demo-kelas-5a',
-    nickname: 'Nadia',
-    studentNumber: '02',
-    totalScore: 760,
-    totalStars: 12,
-    level: 3,
-    evaluationAverage: 85,
-    missionsCompleted: 4,
-  },
-  {
-    id: 'stu-3',
-    teacherId: 'demo-teacher',
-    classId: 'demo-kelas-5a',
-    nickname: 'Bima',
-    studentNumber: '03',
-    totalScore: 620,
-    totalStars: 9,
-    level: 3,
-    evaluationAverage: 80,
-    missionsCompleted: 3,
-  },
-  {
-    id: 'stu-4',
-    teacherId: 'demo-teacher',
-    classId: 'demo-kelas-5a',
-    nickname: 'Siti',
-    studentNumber: '04',
-    totalScore: 910,
-    totalStars: 15,
-    level: 5,
-    evaluationAverage: 95,
-    missionsCompleted: 5,
-  },
-  {
-    id: 'stu-5',
-    teacherId: 'demo-teacher',
-    classId: 'demo-kelas-5a',
-    nickname: 'Dimas',
-    studentNumber: '05',
-    totalScore: 520,
-    totalStars: 7,
-    level: 2,
-    evaluationAverage: 75,
-    missionsCompleted: 2,
-  },
-  {
-    id: 'stu-6',
-    teacherId: 'demo-teacher',
-    classId: 'demo-kelas-5a',
-    nickname: 'Ayu',
-    studentNumber: '06',
-    totalScore: 690,
-    totalStars: 11,
-    level: 3,
-    evaluationAverage: 85,
-    missionsCompleted: 4,
-  },
-];
-
-const DEMO_SESSIONS: ClassroomSession[] = [
-  {
-    id: 'sess-demo-1',
-    teacherId: 'demo-teacher',
-    classId: 'demo-kelas-5a',
+    id: 'sess-5a-1',
+    teacherId: 'teacher-default',
+    classId: KELAS_5A_ID,
     sessionCode: 'AQUA5A',
-    title: 'Sesi Papan Interaktif Siklus Air (DEMO)',
+    title: 'Sesi Papan Interaktif Siklus Air Kelas 5A',
     mode: 'duel',
     activityType: 'arrange',
     status: 'active',
     currentStep: 1,
     allowFreeAccess: false,
     createdAt: '2026-11-20T05:00:00Z',
-    isDemo: true,
   },
 ];
+
+function syncClassCounts(
+  classes: ClassroomClass[],
+  students: StudentRecord[],
+): ClassroomClass[] {
+  return classes.map((cls) => ({
+    ...cls,
+    studentCount: students.filter((s) => s.classId === cls.id).length,
+  }));
+}
 
 interface AppState {
   isMuted: boolean;
@@ -193,6 +111,8 @@ interface AppState {
   students: StudentRecord[];
   setStudents: (students: StudentRecord[]) => void;
   addStudent: (student: StudentRecord) => void;
+  updateStudent: (student: StudentRecord) => void;
+  deleteStudent: (id: string) => void;
   addStudentsBatch: (students: StudentRecord[]) => void;
   sessions: ClassroomSession[];
   setSessions: (sessions: ClassroomSession[]) => void;
@@ -699,12 +619,12 @@ export const useAppStore = create<AppState>()(
         set((state) => ({
           teacher,
           isDemoMode: isDemo,
-          classes: isDemo && state.classes.length === 0 ? DEMO_CLASSES : state.classes,
-          students: isDemo && state.students.length === 0 ? DEMO_STUDENTS : state.students,
-          sessions: isDemo && state.sessions.length === 0 ? DEMO_SESSIONS : state.sessions,
+          classes: state.classes.length === 0 ? DEFAULT_GRADE5_CLASSES : state.classes,
+          students: state.students.length === 0 ? DEFAULT_GRADE5_STUDENTS : state.students,
+          sessions: state.sessions.length === 0 ? DEFAULT_SESSIONS : state.sessions,
         })),
 
-      classes: DEMO_CLASSES,
+      classes: DEFAULT_GRADE5_CLASSES,
       setClasses: (classes) => set({ classes }),
       addClass: (cls) => set((state) => ({ classes: [cls, ...state.classes] })),
       updateClass: (cls) =>
@@ -717,13 +637,46 @@ export const useAppStore = create<AppState>()(
           students: state.students.filter((s) => s.classId !== id),
         })),
 
-      students: DEMO_STUDENTS,
-      setStudents: (students) => set({ students }),
-      addStudent: (student) => set((state) => ({ students: [student, ...state.students] })),
+      students: DEFAULT_GRADE5_STUDENTS,
+      setStudents: (students) =>
+        set((state) => ({
+          students,
+          classes: syncClassCounts(state.classes, students),
+        })),
+      addStudent: (student) =>
+        set((state) => {
+          const nextStudents = [student, ...state.students];
+          return {
+            students: nextStudents,
+            classes: syncClassCounts(state.classes, nextStudents),
+          };
+        }),
+      updateStudent: (student) =>
+        set((state) => {
+          const nextStudents = state.students.map((s) => (s.id === student.id ? student : s));
+          return {
+            students: nextStudents,
+            classes: syncClassCounts(state.classes, nextStudents),
+          };
+        }),
+      deleteStudent: (id) =>
+        set((state) => {
+          const nextStudents = state.students.filter((s) => s.id !== id);
+          return {
+            students: nextStudents,
+            classes: syncClassCounts(state.classes, nextStudents),
+          };
+        }),
       addStudentsBatch: (batch) =>
-        set((state) => ({ students: [...batch, ...state.students] })),
+        set((state) => {
+          const nextStudents = [...batch, ...state.students];
+          return {
+            students: nextStudents,
+            classes: syncClassCounts(state.classes, nextStudents),
+          };
+        }),
 
-      sessions: DEMO_SESSIONS,
+      sessions: DEFAULT_SESSIONS,
       setSessions: (sessions) => set({ sessions }),
       addSession: (session) => set((state) => ({ sessions: [session, ...state.sessions] })),
       updateSessionStatus: (sessionCode, updates) =>
@@ -998,6 +951,31 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'water-cycle-storage-v1',
+      version: 2,
+      migrate: (persistedState: unknown, version: number) => {
+        if (!persistedState || typeof persistedState !== 'object') {
+          return persistedState as AppState;
+        }
+        const s = persistedState as Partial<AppState>;
+        const existingClasses = Array.isArray(s.classes) ? s.classes : [];
+        const hasLegacyDemoClass = existingClasses.some((c) => c.id.startsWith('demo-'));
+        const hasBothGrade5 =
+          existingClasses.some((c) => c.id === 'kelas-5a') &&
+          existingClasses.some((c) => c.id === 'kelas-5b');
+
+        if (version < 2 || hasLegacyDemoClass || !hasBothGrade5) {
+          return {
+            ...s,
+            classes: DEFAULT_GRADE5_CLASSES,
+            students: DEFAULT_GRADE5_STUDENTS,
+            sessions:
+              Array.isArray(s.sessions) && s.sessions.some((se) => !se.isDemo)
+                ? s.sessions
+                : DEFAULT_SESSIONS,
+          } as AppState;
+        }
+        return persistedState as AppState;
+      },
       partialize: (state) => ({
         isMuted: state.isMuted,
         activeMode: state.activeMode,
