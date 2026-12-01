@@ -24,6 +24,7 @@ import { SaveAquaGame } from '../features/games/SaveAquaGame';
 import { GameMode, GameResultRecord } from '../types';
 import { audioService } from '../services/audioService';
 import { saveGameResultToRealtimeDatabase } from '../services/firebase';
+import { ScenicGameBackdrop } from '../components/adventure/ScenicGameBackdrop';
 
 interface SmartboardQuestion {
   prompt: string;
@@ -331,159 +332,175 @@ export function ClassroomModePage() {
         ))}
       </div>
 
-      {/* Main 16:9 Landscape Smartboard Stage */}
-      <main className="flex-1 p-4 sm:p-6 flex flex-col justify-center relative overflow-auto">
-        {status === 'waiting' && (
-          <div className="absolute inset-0 z-30 bg-[#24394D]/88 flex flex-col items-center justify-center text-white text-center p-6 space-y-4">
-            <h2 className="font-display text-4xl sm:text-5xl font-extrabold">
-              Sesi Smartboard Siap Dimulai
-            </h2>
-            <p className="text-lg text-white/80">
-              Tekan tombol Start untuk membuka aktivitas di papan interaktif kelas.
-            </p>
-            <button
-              type="button"
-              onClick={() => handleTeacherControl('start')}
-              className="px-8 py-4 rounded-2xl bg-[#83BC7A] text-white font-display font-extrabold text-xl cursor-pointer"
-            >
-              Start Aktivitas Kelas
-            </button>
-          </div>
-        )}
-
-        {status === 'paused' && (
-          <div className="absolute inset-0 z-30 bg-[#24394D]/88 flex flex-col items-center justify-center text-white text-center p-6 space-y-4">
-            <h2 className="font-display text-4xl sm:text-5xl font-extrabold">
-              Aktivitas Dijeda oleh Guru
-            </h2>
-            <p className="text-lg text-white/80">
-              Tekan tombol Resume di atas untuk melanjutkan pembelajaran.
-            </p>
-            <button
-              type="button"
-              onClick={() => handleTeacherControl('resume')}
-              className="px-8 py-4 rounded-2xl bg-[#83BC7A] text-white font-display font-extrabold text-xl cursor-pointer"
-            >
-              Resume Aktivitas
-            </button>
-          </div>
-        )}
-
-        <div className="max-w-[1600px] w-full mx-auto">
-          {activeActivity.id === 'duel-quiz' && (
-            <div className="bg-[#F4F7FA] rounded-3xl p-6 sm:p-8 space-y-6">
-              <div className="text-center space-y-2">
-                <p className="text-sm font-extrabold text-[#1677B8] tabular-nums">
-                  Pertanyaan {qIdx + 1} dari {SMARTBOARD_DUEL_QUESTIONS.length} · Mode {activeMode.toUpperCase()}
-                  {activeMode === 'squad' && ` (${squadTeam.teamName})`}
-                </p>
-                <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#24394D]">
-                  {currentQ.prompt}
-                </h2>
-              </div>
-
-              {/* Independent Touch Zones for Player 1 & Player 2 */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Left Player 1 Zone */}
-                <div className="bg-white rounded-2xl p-6 border-4 border-[#1677B8] space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-2xl font-extrabold text-[#1677B8]">
-                      {activeMode === 'solo' ? 'Area Siswa' : duelPlayers[0].name}
-                    </h3>
-                    <span className="font-display text-3xl font-extrabold text-[#24394D] tabular-nums">
-                      {p1Score}
-                    </span>
-                  </div>
-                  <div className="space-y-3">
-                    {currentQ.options.map((opt, idx) => (
-                      <button
-                        key={opt}
-                        type="button"
-                        disabled={p1Locked}
-                        onPointerDown={() => handleSmartboardAnswer('p1', idx)}
-                        className="w-full text-left px-6 py-5 rounded-2xl bg-[#F4F7FA] active:bg-[#70C8E8] border-2 border-[#24394D]/15 font-display text-xl font-extrabold text-[#24394D] min-h-[68px] cursor-pointer"
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Right Player 2 Zone */}
-                <div className="bg-white rounded-2xl p-6 border-4 border-[#F4C85A] space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-2xl font-extrabold text-[#24394D]">
-                      {activeMode === 'squad' ? squadTeam.teamName : duelPlayers[1].name}
-                    </h3>
-                    <span className="font-display text-3xl font-extrabold text-[#24394D] tabular-nums">
-                      {p2Score}
-                    </span>
-                  </div>
-                  <div className="space-y-3">
-                    {currentQ.options.map((opt, idx) => (
-                      <button
-                        key={opt}
-                        type="button"
-                        disabled={p2Locked}
-                        onPointerDown={() => handleSmartboardAnswer('p2', idx)}
-                        className="w-full text-left px-6 py-5 rounded-2xl bg-[#FFF9E6] active:bg-[#F4C85A] border-2 border-[#24394D]/15 font-display text-xl font-extrabold text-[#24394D] min-h-[68px] cursor-pointer"
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {roundWinnerMsg && (
-                <div className="bg-[#83BC7A]/25 border-2 border-[#83BC7A] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-                  <span className="inline-flex items-center gap-2 font-display text-xl font-extrabold text-[#24394D]">
-                    <CheckCircle2 className="w-6 h-6 text-[#4F8A47]" />
-                    {roundWinnerMsg}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleNextQuestion}
-                    className="px-7 py-4 rounded-xl bg-[#1677B8] text-white font-display font-extrabold text-lg cursor-pointer"
-                  >
-                    Soal Berikutnya →
-                  </button>
-                </div>
-              )}
+      {/* Main 16:9 Landscape Smartboard Stage with Blurred Scenic Photo */}
+      <ScenicGameBackdrop preset="game-center" tone="ocean" className="flex-1 flex flex-col">
+        <main className="flex-1 p-4 sm:p-6 flex flex-col justify-center relative overflow-auto">
+          {status === 'waiting' && (
+            <div className="absolute inset-0 z-30 bg-[#0B253A]/85 backdrop-blur-md flex flex-col items-center justify-center text-white text-center p-6 space-y-4">
+              <h2 className="font-display text-4xl sm:text-5xl font-extrabold">
+                Sesi Smartboard Siap Dimulai
+              </h2>
+              <p className="text-lg text-white/85">
+                Tekan tombol Start untuk membuka aktivitas di papan interaktif kelas.
+              </p>
+              <button
+                type="button"
+                onClick={() => handleTeacherControl('start')}
+                className="px-8 py-4 rounded-2xl bg-[#83BC7A] text-white font-display font-extrabold text-xl cursor-pointer shadow-lg"
+              >
+                Start Aktivitas Kelas
+              </button>
             </div>
           )}
 
-          {activeActivity.id === 'arrange' && (
-            <ArrangeGame
-              key={`arr-${resetKey}`}
-              onFinish={handleClassroomGameFinish}
-            />
-          )}
-          {activeActivity.id === 'match' && (
-            <MatchGame
-              key={`mat-${resetKey}`}
-              onFinish={handleClassroomGameFinish}
-            />
-          )}
-          {activeActivity.id === 'build' && (
-            <BuildGame
-              key={`bld-${resetKey}`}
-              onFinish={handleClassroomGameFinish}
-            />
-          )}
-          {activeActivity.id === 'save-aqua' && (
-            <SaveAquaGame
-              key={`sav-${resetKey}`}
-              onFinish={handleClassroomGameFinish}
-            />
-          )}
-          {activeActivity.id === 'simulator' && (
-            <div className="h-[72vh] rounded-3xl overflow-hidden border-4 border-white shadow-xl bg-[#CFEAF8]">
-              <WaterCycleWorld3D mode="simulator" activeStage="all" showLabels isPlaying />
+          {status === 'paused' && (
+            <div className="absolute inset-0 z-30 bg-[#0B253A]/85 backdrop-blur-md flex flex-col items-center justify-center text-white text-center p-6 space-y-4">
+              <h2 className="font-display text-4xl sm:text-5xl font-extrabold">
+                Aktivitas Dijeda oleh Guru
+              </h2>
+              <p className="text-lg text-white/85">
+                Tekan tombol Resume di atas untuk melanjutkan pembelajaran.
+              </p>
+              <button
+                type="button"
+                onClick={() => handleTeacherControl('resume')}
+                className="px-8 py-4 rounded-2xl bg-[#83BC7A] text-white font-display font-extrabold text-xl cursor-pointer shadow-lg"
+              >
+                Resume Aktivitas
+              </button>
             </div>
           )}
-        </div>
-      </main>
+
+          <div className="max-w-[1520px] w-full mx-auto">
+            {activeActivity.id === 'duel-quiz' && (
+              <div className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-white/80 shadow-2xl space-y-6">
+                <div className="text-center space-y-2 pb-4 border-b border-slate-200/80">
+                  <p className="text-sm font-extrabold text-[#1677B8] tabular-nums">
+                    Pertanyaan {qIdx + 1} dari {SMARTBOARD_DUEL_QUESTIONS.length} · Mode {activeMode.toUpperCase()}
+                    {activeMode === 'squad' && ` (${squadTeam.teamName})`}
+                  </p>
+                  <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#1D2F40] max-w-4xl mx-auto leading-snug">
+                    {currentQ.prompt}
+                  </h2>
+                </div>
+
+                {/* Independent Equal-Height Touch Zones for Player 1 & Player 2 */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+                  {/* Left Player 1 Zone */}
+                  <div className="bg-slate-50/90 rounded-2xl p-6 border-2 border-[#1677B8] flex flex-col justify-between gap-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                      <h3 className="font-display text-2xl font-extrabold text-[#1677B8]">
+                        {activeMode === 'solo' ? 'Area Siswa' : duelPlayers[0].name}
+                      </h3>
+                      <span className="font-display text-3xl font-extrabold text-[#1D2F40] tabular-nums">
+                        {p1Score}
+                      </span>
+                    </div>
+                    <div className="space-y-3">
+                      {currentQ.options.map((opt, idx) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          disabled={p1Locked}
+                          onPointerDown={() => handleSmartboardAnswer('p1', idx)}
+                          className="w-full text-left px-5 py-4 rounded-2xl bg-white active:bg-[#E3F4FC] border-2 border-slate-200 hover:border-[#1677B8] font-display text-lg sm:text-xl font-extrabold text-[#1D2F40] min-h-[68px] cursor-pointer flex items-center gap-3.5 transition-all"
+                        >
+                          <span className="w-9 h-9 rounded-xl bg-[#E3F4FC] text-[#1677B8] text-sm font-extrabold flex items-center justify-center shrink-0">
+                            {String.fromCharCode(65 + idx)}
+                          </span>
+                          <span>{opt}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Right Player 2 Zone */}
+                  <div className="bg-slate-50/90 rounded-2xl p-6 border-2 border-[#F4C85A] flex flex-col justify-between gap-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                      <h3 className="font-display text-2xl font-extrabold text-[#9A6700]">
+                        {activeMode === 'squad' ? squadTeam.teamName : duelPlayers[1].name}
+                      </h3>
+                      <span className="font-display text-3xl font-extrabold text-[#1D2F40] tabular-nums">
+                        {p2Score}
+                      </span>
+                    </div>
+                    <div className="space-y-3">
+                      {currentQ.options.map((opt, idx) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          disabled={p2Locked}
+                          onPointerDown={() => handleSmartboardAnswer('p2', idx)}
+                          className="w-full text-left px-5 py-4 rounded-2xl bg-white active:bg-[#FFF5D6] border-2 border-slate-200 hover:border-[#D98A00] font-display text-lg sm:text-xl font-extrabold text-[#1D2F40] min-h-[68px] cursor-pointer flex items-center gap-3.5 transition-all"
+                        >
+                          <span className="w-9 h-9 rounded-xl bg-[#FFF4D1] text-[#9A6700] text-sm font-extrabold flex items-center justify-center shrink-0">
+                            {String.fromCharCode(65 + idx)}
+                          </span>
+                          <span>{opt}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {roundWinnerMsg && (
+                  <div className="bg-[#E9F7EC] border-2 border-[#83BC7A] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                    <span className="inline-flex items-center gap-2 font-display text-xl font-extrabold text-[#1D3B26]">
+                      <CheckCircle2 className="w-6 h-6 text-[#3B8249]" />
+                      {roundWinnerMsg}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleNextQuestion}
+                      className="px-7 py-4 rounded-xl bg-[#1677B8] text-white font-display font-extrabold text-lg cursor-pointer"
+                    >
+                      Soal Berikutnya →
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeActivity.id === 'arrange' && (
+              <div className="bg-white/95 backdrop-blur-md rounded-3xl p-4 sm:p-6 border border-white/80 shadow-2xl">
+                <ArrangeGame
+                  key={`arr-${resetKey}`}
+                  onFinish={handleClassroomGameFinish}
+                />
+              </div>
+            )}
+            {activeActivity.id === 'match' && (
+              <div className="bg-white/95 backdrop-blur-md rounded-3xl p-4 sm:p-6 border border-white/80 shadow-2xl">
+                <MatchGame
+                  key={`mat-${resetKey}`}
+                  onFinish={handleClassroomGameFinish}
+                />
+              </div>
+            )}
+            {activeActivity.id === 'build' && (
+              <div className="bg-white/95 backdrop-blur-md rounded-3xl p-4 sm:p-6 border border-white/80 shadow-2xl">
+                <BuildGame
+                  key={`bld-${resetKey}`}
+                  onFinish={handleClassroomGameFinish}
+                />
+              </div>
+            )}
+            {activeActivity.id === 'save-aqua' && (
+              <div className="bg-white/95 backdrop-blur-md rounded-3xl p-4 sm:p-6 border border-white/80 shadow-2xl">
+                <SaveAquaGame
+                  key={`sav-${resetKey}`}
+                  onFinish={handleClassroomGameFinish}
+                />
+              </div>
+            )}
+            {activeActivity.id === 'simulator' && (
+              <div className="h-[72vh] rounded-3xl overflow-hidden border-4 border-white shadow-2xl bg-[#CFEAF8]">
+                <WaterCycleWorld3D mode="simulator" activeStage="all" showLabels isPlaying />
+              </div>
+            )}
+          </div>
+        </main>
+      </ScenicGameBackdrop>
     </div>
   );
 }

@@ -29,6 +29,7 @@ import {
 } from '../types';
 import { formatDurationCompact, sortLeaderboardEntries } from '../engine/questionEngine';
 import { AvatarBadge } from '../components/adventure/AvatarBadge';
+import { ScenicGameBackdrop } from '../components/adventure/ScenicGameBackdrop';
 import { audioService } from '../services/audioService';
 import { saveGameResultToRealtimeDatabase } from '../services/firebase';
 
@@ -311,19 +312,19 @@ export function LeaderboardPage() {
   const statusMeta = STATUS_BADGE_STYLES[firebaseLeaderboardStatus];
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F4F7FA] py-8 sm:py-10">
+    <ScenicGameBackdrop preset="leaderboard" tone="emerald" className="py-8 sm:py-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         {/* HEADER */}
-        <div className="bg-gradient-to-r from-[#0F4C7A] via-[#1677B8] to-[#2B8AC4] rounded-3xl p-6 sm:p-8 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-md">
+        <div className="bg-[#09323E]/65 backdrop-blur-md border border-white/25 rounded-3xl p-6 sm:p-8 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-2xl">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-white/15 border border-white/25 text-xs font-extrabold">
-              <Trophy className="w-4 h-4 text-[#F4C85A]" />
-              <span>ONLINE LEADERBOARD · FIREBASE REALTIME DATABASE</span>
-            </div>
+            <p className="inline-flex items-center gap-2 text-xs font-extrabold tracking-widest uppercase text-[#F4C85A]">
+              <Trophy className="w-4 h-4" />
+              <span>Online Leaderboard · Firebase Realtime Database</span>
+            </p>
             <h1 className="font-hero text-3xl sm:text-5xl font-bold tracking-wide">
               WATER CYCLE LEADERBOARD
             </h1>
-            <p className="text-xs sm:text-sm text-white/85 max-w-2xl">
+            <p className="text-xs sm:text-sm text-white/90 max-w-2xl leading-relaxed">
               Peringkat langsung lintas perangkat untuk mode Solo, Duel, dan Squad (Urutan: Skor Tertinggi → Waktu Tercepat → Akurasi).
             </p>
           </div>
@@ -381,10 +382,10 @@ export function LeaderboardPage() {
         {(firebaseLeaderboardStatus === 'ERROR' || firebaseLeaderboardStatus === 'OFFLINE') &&
           firebaseStatusDetail && (
             <div
-              className={`rounded-2xl px-4 py-3 border text-xs sm:text-sm font-bold flex items-start gap-2.5 ${
+              className={`rounded-2xl px-4 py-3.5 border backdrop-blur-md shadow-lg text-xs sm:text-sm font-bold flex items-start gap-2.5 ${
                 firebaseLeaderboardStatus === 'ERROR'
-                  ? 'bg-red-50 border-red-200 text-red-800'
-                  : 'bg-amber-50 border-amber-200 text-amber-900'
+                  ? 'bg-red-50/95 border-red-200 text-red-800'
+                  : 'bg-amber-50/95 border-amber-200 text-amber-900'
               }`}
             >
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -393,35 +394,33 @@ export function LeaderboardPage() {
           )}
 
         {syncNotice && (
-          <div className="bg-white rounded-2xl px-4 py-3 border border-[#70C8E8] text-xs sm:text-sm font-bold text-[#1677B8]">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl px-4 py-3.5 border border-[#70C8E8] shadow-lg text-xs sm:text-sm font-bold text-[#1677B8]">
             {syncNotice}
           </div>
         )}
 
         {/* CURRENT PLAYER RANK BANNER */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#1677B8]/25 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-white/80 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="w-11 h-11 rounded-2xl bg-[#E3F4FC] text-[#1677B8] flex items-center justify-center shrink-0">
               <Award className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-extrabold uppercase tracking-wide text-[#1677B8]">
-                  Peringkat Anda Saat Ini ({currentPlayerRankInfo?.scopeLabel || 'Online'})
-                </p>
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#1677B8]">
+                Peringkat Anda Saat Ini ({currentPlayerRankInfo?.scopeLabel || 'Online'})
                 {currentPlayerUid && (
-                  <span className="px-2 py-0.5 rounded-md bg-[#F4F7FA] border border-[#24394D]/12 text-[11px] font-mono font-bold text-[#24394D]/70">
-                    UID: {currentPlayerUid.slice(0, 8)}...
+                  <span className="ml-2 font-mono font-semibold text-slate-500 normal-case">
+                    · UID: {currentPlayerUid.slice(0, 8)}...
                   </span>
                 )}
-              </div>
+              </p>
               {currentPlayerRankInfo?.entry ? (
-                <p className="font-display text-lg sm:text-xl font-extrabold text-[#24394D]">
+                <p className="font-display text-lg sm:text-xl font-extrabold text-[#1D2F40]">
                   Peringkat #{currentPlayerRankInfo.rank} dari {currentPlayerRankInfo.total} peserta ·{' '}
                   <span className="text-[#1677B8]">{currentPlayerRankInfo.entry.participantName}</span>
                 </p>
               ) : (
-                <p className="text-xs sm:text-sm font-bold text-[#24394D]/75 mt-0.5">
+                <p className="text-xs sm:text-sm font-bold text-slate-600 mt-0.5">
                   Belum ada skor online dari perangkat/akun ini pada kategori {currentPlayerRankInfo?.scopeLabel || 'ini'}.
                 </p>
               )}
@@ -429,24 +428,24 @@ export function LeaderboardPage() {
           </div>
 
           {currentPlayerRankInfo?.entry && (
-            <div className="flex items-center gap-4 text-xs sm:text-sm tabular-nums bg-[#F4F7FA] px-4 py-2.5 rounded-xl border border-[#24394D]/10">
+            <div className="flex items-center gap-4 text-xs sm:text-sm tabular-nums bg-slate-50/90 px-4 py-2.5 rounded-2xl border border-slate-200/80">
               <div>
-                <p className="text-[10px] font-bold text-[#24394D]/60 uppercase">Skor Terbaik</p>
+                <p className="text-[10px] font-bold text-slate-500 uppercase">Skor Terbaik</p>
                 <p className="font-display font-extrabold text-base text-[#1677B8]">
                   {currentPlayerRankInfo.entry.score} Poin
                 </p>
               </div>
-              <div className="w-px h-7 bg-[#24394D]/15" />
+              <div className="w-px h-7 bg-slate-200" />
               <div>
-                <p className="text-[10px] font-bold text-[#24394D]/60 uppercase">Waktu</p>
-                <p className="font-display font-extrabold text-sm text-[#24394D]">
+                <p className="text-[10px] font-bold text-slate-500 uppercase">Waktu</p>
+                <p className="font-display font-extrabold text-sm text-[#1D2F40]">
                   {formatDurationCompact(currentPlayerRankInfo.entry.durationSeconds)}
                 </p>
               </div>
-              <div className="w-px h-7 bg-[#24394D]/15" />
+              <div className="w-px h-7 bg-slate-200" />
               <div>
-                <p className="text-[10px] font-bold text-[#24394D]/60 uppercase">Akurasi</p>
-                <p className="font-display font-extrabold text-sm text-[#4F8A47]">
+                <p className="text-[10px] font-bold text-slate-500 uppercase">Akurasi</p>
+                <p className="font-display font-extrabold text-sm text-[#3B8249]">
                   {currentPlayerRankInfo.entry.accuracy}%
                 </p>
               </div>
@@ -456,14 +455,14 @@ export function LeaderboardPage() {
 
         {/* SEPARATE UNSYNCED LOCAL CACHE NOTICE (HONEST ONLINE VS LOCAL) */}
         {unsyncedLocalSessions.length > 0 && (
-          <div className="bg-[#FFF9E6] rounded-2xl p-4 sm:p-5 border border-[#F4C85A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-[#FFF9E6]/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-[#F4C85A] shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
               <HardDrive className="w-5 h-5 text-[#9A6700] shrink-0 mt-0.5" />
               <div>
-                <h2 className="font-display text-sm sm:text-base font-extrabold text-[#24394D]">
+                <h2 className="font-display text-sm sm:text-base font-extrabold text-[#1D2F40]">
                   Catatan Lokal Perangkat (Belum Tersinkron Online)
                 </h2>
-                <p className="text-xs text-[#24394D]/80 mt-0.5">
+                <p className="text-xs text-slate-700 mt-0.5">
                   Terdapat {unsyncedLocalSessions.length} hasil permainan yang baru tersimpan di perangkat ini dan belum masuk Leaderboard Online. Klik kirim ulang atau tunggu koneksi ONLINE.
                 </p>
               </div>
@@ -481,7 +480,7 @@ export function LeaderboardPage() {
         )}
 
         {/* TABS & FILTER BAR */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#24394D]/12 space-y-4">
+        <div className="bg-white/95 backdrop-blur-md rounded-3xl p-4 sm:p-5 border border-white/80 shadow-xl space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
               {(
@@ -575,19 +574,19 @@ export function LeaderboardPage() {
 
         {/* EMPTY STATE */}
         {onlineEntries.length === 0 ? (
-          <div className="bg-white rounded-3xl p-10 border border-[#24394D]/10 text-center space-y-4">
+          <div className="bg-white/95 backdrop-blur-md rounded-3xl p-10 border border-white/80 shadow-xl text-center space-y-4">
             <Trophy className="w-12 h-12 text-[#F4C85A] mx-auto" />
-            <h2 className="font-display text-2xl font-extrabold text-[#24394D]">
+            <h2 className="font-display text-2xl font-extrabold text-[#1D2F40]">
               {firebaseLeaderboardStatus === 'CONNECTING'
                 ? 'Memuat Leaderboard Online...'
                 : 'Belum Ada Juara di Leaderboard Online'}
             </h2>
-            <p className="text-sm text-[#24394D]/75 max-w-md mx-auto">
+            <p className="text-sm text-slate-600 max-w-md mx-auto">
               Selesaikan satu sesi permainan di mode Solo Adventure, Duo Battle, atau Squad Mission untuk mencatat skor resmi secara real-time di Firebase Realtime Database!
             </p>
             <Link
               to="/learn/games"
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#1677B8] text-white font-display font-bold text-sm hover:bg-[#126298]"
+              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-[#1677B8] text-white font-display font-bold text-sm hover:bg-[#126298]"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Buka Game Center</span>
@@ -602,29 +601,29 @@ export function LeaderboardPage() {
                   const list = activeTab === 'solo' ? soloEntries : squadEntries;
                   if (list.length === 0) {
                     return (
-                      <div className="bg-white rounded-2xl p-8 text-center text-sm font-semibold text-[#24394D]/70 border border-[#24394D]/10">
+                      <div className="bg-white/95 backdrop-blur-md rounded-3xl p-8 text-center text-sm font-semibold text-slate-600 border border-white/80 shadow-xl">
                         Belum ada data online {activeTab === 'solo' ? 'Solo Adventure' : 'Squad Mission'} sesuai filter saat ini.
                       </div>
                     );
                   }
                   const top3 = list.slice(0, 3);
                   const podiumColors = [
-                    'bg-gradient-to-b from-[#FFF4CC] to-white border-[#F4C85A]',
-                    'bg-gradient-to-b from-[#F0F4F8] to-white border-[#94A3B8]',
-                    'bg-gradient-to-b from-[#FDECE2] to-white border-[#D9824C]',
+                    'bg-gradient-to-b from-[#FFF4CC]/95 to-white/95 border-[#F4C85A]',
+                    'bg-gradient-to-b from-[#EFF4F8]/95 to-white/95 border-[#94A3B8]',
+                    'bg-gradient-to-b from-[#FDECE2]/95 to-white/95 border-[#D9824C]',
                   ];
                   const rankLabels = ['JUARA 1 · EMAS', 'JUARA 2 · PERAK', 'JUARA 3 · PERUNGGU'];
 
                   return (
                     <>
                       {/* TOP 3 PODIUM */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
                         {top3.map((entry, idx) => {
                           const isMe = Boolean(currentPlayerUid && entry.playerUid === currentPlayerUid);
                           return (
                             <div
                               key={`${entry.playerUid || 'u'}-${entry.sessionId}-${entry.id}`}
-                              className={`rounded-2xl p-5 border-2 shadow-sm flex items-center gap-4 ${podiumColors[idx]}`}
+                              className={`rounded-3xl p-5 border-2 backdrop-blur-md shadow-xl flex items-center gap-4 ${podiumColors[idx]}`}
                             >
                               <AvatarBadge avatar={entry.avatar} size="lg" />
                               <div className="min-w-0 flex-1">
@@ -634,18 +633,18 @@ export function LeaderboardPage() {
                                     {rankLabels[idx]}
                                   </span>
                                   {isMe && (
-                                    <span className="px-1.5 py-0.5 rounded bg-[#1677B8] text-white text-[10px] font-extrabold">
-                                      ANDA
+                                    <span className="text-[11px] font-extrabold text-[#1677B8]">
+                                      · Anda
                                     </span>
                                   )}
                                 </div>
-                                <h3 className="font-display text-lg font-extrabold text-[#24394D] truncate">
+                                <h3 className="font-display text-lg font-extrabold text-[#1D2F40] truncate">
                                   {entry.participantName}
                                 </h3>
                                 <p className="font-display text-2xl font-extrabold text-[#1677B8] tabular-nums">
                                   {entry.score} Poin
                                 </p>
-                                <p className="text-xs font-semibold text-[#24394D]/70">
+                                <p className="text-xs font-semibold text-slate-600 tabular-nums">
                                   {formatDurationCompact(entry.durationSeconds)} · Akurasi {entry.accuracy}%
                                 </p>
                               </div>
@@ -655,7 +654,7 @@ export function LeaderboardPage() {
                       </div>
 
                       {/* FULL RANKED TABLE */}
-                      <div className="bg-white rounded-2xl border border-[#24394D]/12 overflow-hidden">
+                      <div className="bg-white/95 backdrop-blur-md rounded-3xl border border-white/80 shadow-xl overflow-hidden">
                         <div className="overflow-x-auto">
                           <table className="w-full text-left text-sm">
                             <thead className="bg-[#F4F7FA] text-xs font-extrabold text-[#24394D]/75 border-b border-[#24394D]/10">
@@ -745,11 +744,11 @@ export function LeaderboardPage() {
             {activeTab === 'duel' && (
               <div className="space-y-4">
                 {duelSessions.length === 0 ? (
-                  <div className="bg-white rounded-2xl p-8 text-center text-sm font-semibold text-[#24394D]/70 border border-[#24394D]/10">
+                  <div className="bg-white/95 backdrop-blur-md rounded-3xl p-8 text-center text-sm font-semibold text-slate-600 border border-white/80 shadow-xl">
                     Belum ada riwayat pertandingan Duo Battle online yang tuntas.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
                     {duelSessions.map((sess) => {
                       const [p1, p2] = sess.participants;
                       if (!p1 || !p2) return null;
@@ -757,8 +756,8 @@ export function LeaderboardPage() {
                       return (
                         <div
                           key={`${sess.playerUid || 'u'}-${sess.sessionId}`}
-                          className={`bg-white rounded-2xl p-5 border space-y-3 ${
-                            isMe ? 'border-[#1677B8] ring-1 ring-[#1677B8]/25' : 'border-[#24394D]/12'
+                          className={`bg-white/95 backdrop-blur-md rounded-3xl p-5 border shadow-xl space-y-3 ${
+                            isMe ? 'border-[#1677B8] ring-2 ring-[#70C8E8]/50' : 'border-white/80'
                           }`}
                         >
                           <div className="flex items-center justify-between text-xs font-bold text-[#24394D]/65">
@@ -851,22 +850,22 @@ export function LeaderboardPage() {
             {/* ================= TAB: CLASSROOM CHAMPIONSHIP ================= */}
             {activeTab === 'classroom' && (
               <div className="space-y-6">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+                  <div className="bg-white/95 backdrop-blur-md rounded-2xl p-5 border border-white/80 shadow-xl space-y-1.5">
                     <p className="text-xs font-bold text-[#1677B8]">Skor Tertinggi Online</p>
-                    <p className="font-display text-xl font-extrabold text-[#24394D]">
+                    <p className="font-display text-xl font-extrabold text-[#1D2F40]">
                       {classroomAnalytics.topScorer?.participantName || '-'}
                     </p>
-                    <p className="text-sm font-bold text-[#4F8A47] tabular-nums">
+                    <p className="text-sm font-bold text-[#3B8249] tabular-nums">
                       {classroomAnalytics.topScorer
                         ? `${classroomAnalytics.topScorer.score} Poin (${classroomAnalytics.topScorer.mode.toUpperCase()})`
                         : 'Belum ada data'}
                     </p>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-1.5">
-                    <p className="text-xs font-bold text-[#4F8A47]">Tim Squad Terbaik</p>
-                    <p className="font-display text-xl font-extrabold text-[#24394D]">
+                  <div className="bg-white/95 backdrop-blur-md rounded-2xl p-5 border border-white/80 shadow-xl space-y-1.5">
+                    <p className="text-xs font-bold text-[#3B8249]">Tim Squad Terbaik</p>
+                    <p className="font-display text-xl font-extrabold text-[#1D2F40]">
                       {classroomAnalytics.bestSquad?.participantName || '-'}
                     </p>
                     <p className="text-sm font-bold text-[#1677B8] tabular-nums">
@@ -876,31 +875,31 @@ export function LeaderboardPage() {
                     </p>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-1.5">
+                  <div className="bg-white/95 backdrop-blur-md rounded-2xl p-5 border border-white/80 shadow-xl space-y-1.5">
                     <p className="text-xs font-bold text-[#9A6700]">Akurasi Tertinggi</p>
-                    <p className="font-display text-xl font-extrabold text-[#24394D]">
+                    <p className="font-display text-xl font-extrabold text-[#1D2F40]">
                       {classroomAnalytics.highestAccuracy?.participantName || '-'}
                     </p>
-                    <p className="text-sm font-bold text-[#4F8A47] tabular-nums">
+                    <p className="text-sm font-bold text-[#3B8249] tabular-nums">
                       {classroomAnalytics.highestAccuracy
                         ? `${classroomAnalytics.highestAccuracy.accuracy}% tepat`
                         : '-'}
                     </p>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-1.5">
+                  <div className="bg-white/95 backdrop-blur-md rounded-2xl p-5 border border-white/80 shadow-xl space-y-1.5">
                     <p className="text-xs font-bold text-[#B42318]">Topik Perlu Diulang</p>
-                    <p className="font-display text-sm font-extrabold text-[#24394D] leading-snug">
+                    <p className="font-display text-sm font-extrabold text-[#1D2F40] leading-snug">
                       {classroomAnalytics.mostMissedTopic}
                     </p>
-                    <p className="text-xs text-[#24394D]/65">
+                    <p className="text-xs text-slate-500">
                       Total sesi online tuntas: {classroomAnalytics.totalSessions}
                     </p>
                   </div>
                 </div>
 
                 {/* All Mixed Online Leaderboard Entries */}
-                <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-3">
+                <div className="bg-white/95 backdrop-blur-md rounded-3xl p-5 sm:p-6 border border-white/80 shadow-xl space-y-3">
                   <h3 className="font-display text-lg font-extrabold text-[#24394D] inline-flex items-center gap-2">
                     <CheckCircle2 className="w-5 h-5 text-[#4F8A47]" />
                     Gabungan Juara Semua Mode (Online)
@@ -988,7 +987,7 @@ export function LeaderboardPage() {
           </div>
         </div>
       )}
-    </div>
+    </ScenicGameBackdrop>
   );
 }
 

@@ -32,6 +32,7 @@ import {
   ChallengeRenderer,
 } from '../components/adventure/ChallengeRenderer';
 import { AvatarBadge } from '../components/adventure/AvatarBadge';
+import { ScenicGameBackdrop } from '../components/adventure/ScenicGameBackdrop';
 import {
   GameAnswerRecord,
   GameParticipantResult,
@@ -823,8 +824,8 @@ export function AdventurePlayPage() {
   // Empty guard
   if (totalRounds === 0) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] bg-[#F4F7FA] flex items-center justify-center p-6">
-        <div className="bg-white rounded-2xl p-8 border border-[#24394D]/12 max-w-md w-full text-center space-y-4">
+      <ScenicGameBackdrop imageUrl={arenaMeta.imageUrl} tone="arena" className="flex items-center justify-center p-6">
+        <div className="bg-white/95 backdrop-blur-md rounded-3xl p-8 border border-white/75 shadow-2xl max-w-md w-full text-center space-y-4">
           <AlertTriangle className="w-10 h-10 text-[#D98A00] mx-auto" />
           <h1 className="font-display text-2xl font-extrabold text-[#24394D]">
             Soal Filter Tidak Mencukupi
@@ -840,7 +841,7 @@ export function AdventurePlayPage() {
             Kembali ke Game Center
           </button>
         </div>
-      </div>
+      </ScenicGameBackdrop>
     );
   }
 
@@ -867,10 +868,10 @@ export function AdventurePlayPage() {
   const activeSquadRole = squadRoles[currentMemberIdx];
 
   return (
-    <div className={`min-h-[calc(100vh-4rem)] bg-gradient-to-b ${arenaMeta.bgGradient} py-4 sm:py-6`}>
-      <div className="max-w-[1600px] mx-auto px-3 sm:px-6 space-y-4">
+    <ScenicGameBackdrop imageUrl={arenaMeta.imageUrl} tone="arena" className="py-5 sm:py-7">
+      <div className="max-w-[1520px] mx-auto px-3 sm:px-6 space-y-5">
         {/* TOP HUD & CLASSROOM CONTROL BAR */}
-        <div className="bg-white/95 rounded-2xl p-3.5 sm:p-4 border border-[#24394D]/12 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white/94 backdrop-blur-md rounded-2xl px-4 py-3.5 border border-white/75 shadow-xl flex flex-wrap items-center justify-between gap-3">
           {/* Arena + Progress */}
           <div className="flex items-center gap-3">
             <div
@@ -996,7 +997,7 @@ export function AdventurePlayPage() {
 
         {/* PAUSED BANNER */}
         {isPaused ? (
-          <div className="bg-white/95 rounded-3xl p-12 border-2 border-[#70C8E8] text-center space-y-4 shadow-md">
+          <div className="max-w-3xl mx-auto bg-white/95 backdrop-blur-md rounded-3xl p-10 sm:p-12 border border-white/75 text-center space-y-4 shadow-2xl">
             <Pause className="w-12 h-12 text-[#1677B8] mx-auto" />
             <h2 className="font-display text-3xl font-extrabold text-[#24394D]">
               Permainan Dijeda oleh Guru
@@ -1020,12 +1021,12 @@ export function AdventurePlayPage() {
           <>
             {/* ================= SOLO ADVENTURE STAGE ================= */}
             {activeMode === 'solo' && activeSoloQuestion && (
-              <div className="bg-white rounded-3xl p-5 sm:p-7 border border-[#24394D]/12 shadow-md space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#24394D]/10">
-                  <div className="flex items-center gap-3">
+              <div className="max-w-5xl mx-auto bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-white/80 shadow-2xl space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
+                  <div className="flex items-center gap-3.5">
                     <AvatarBadge avatar={soloAvatar} size="md" />
                     <div>
-                      <p className="font-display text-lg font-extrabold text-[#24394D]">
+                      <p className="font-display text-lg sm:text-xl font-extrabold text-[#1D2F40]">
                         {soloPlayer.nickname}
                       </p>
                       <p className="text-xs font-semibold text-[#1677B8]">
@@ -1033,16 +1034,21 @@ export function AdventurePlayPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4 tabular-nums">
+                  <div className="flex items-center gap-5 tabular-nums">
                     <div className="text-right">
-                      <p className="text-[11px] font-bold text-[#24394D]/65">BENAR / SALAH</p>
-                      <p className="font-display font-extrabold text-base text-[#24394D]">
-                        <span className="text-[#4F8A47]">{soloCorrect}</span> /{' '}
-                        <span className="text-[#B42318]">{soloWrong}</span>
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Benar / Salah
+                      </p>
+                      <p className="font-display font-extrabold text-base text-[#1D2F40]">
+                        <span className="text-[#3B8249]">{soloCorrect}</span>
+                        <span className="text-slate-300 mx-1">/</span>
+                        <span className="text-[#D9433B]">{soloWrong}</span>
                       </p>
                     </div>
-                    <div className="px-4 py-2 rounded-2xl bg-[#1677B8] text-white text-center">
-                      <p className="text-[10px] font-bold opacity-85">SKOR</p>
+                    <div className="px-4 py-2 rounded-2xl bg-[#1677B8] text-white text-center shadow-xs">
+                      <p className="text-[10px] font-bold uppercase tracking-wider opacity-85">
+                        Skor
+                      </p>
                       <p className="font-display text-2xl font-extrabold leading-none">
                         {soloScore}
                       </p>
@@ -1058,11 +1064,11 @@ export function AdventurePlayPage() {
                 />
 
                 {soloLocked && (
-                  <div className="pt-2 flex justify-end">
+                  <div className="pt-2 flex justify-end border-t border-slate-200/75">
                     <button
                       type="button"
                       onClick={advanceRound}
-                      className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-[#24394D] text-white font-display font-extrabold text-sm hover:bg-[#192938] min-h-[50px] cursor-pointer"
+                      className="inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl bg-[#1D2F40] text-white font-display font-extrabold text-sm sm:text-base hover:bg-[#142230] min-h-[52px] shadow-md cursor-pointer"
                     >
                       <span>
                         {roundIdx + 1 < totalRounds
@@ -1080,14 +1086,14 @@ export function AdventurePlayPage() {
             {activeMode === 'duel' && activeDuoPair && (
               <div className="space-y-4">
                 {/* Fair Random Pairing Header */}
-                <div className="bg-white/95 rounded-2xl px-4 py-3 border border-[#24394D]/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-white/94 backdrop-blur-md rounded-2xl px-4 sm:px-5 py-3 border border-white/75 shadow-lg flex flex-wrap items-center justify-between gap-3">
                   <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#1677B8]">
                     <Swords className="w-4 h-4" />
                     <span>
                       Random Question Pairing · Topik: {activeDuoPair.p1Question.category} (Bobot Adil {activeDuoPair.p1Question.points} Poin)
                     </span>
                   </div>
-                  <span className="text-xs font-bold px-3 py-1 rounded-lg bg-[#F4F7FA] text-[#24394D]">
+                  <span className="text-xs font-extrabold text-[#1D2F40]">
                     {gameSettings.duelSimultaneous
                       ? 'Mode Bersamaan (Sentuh Panel Masing-masing)'
                       : `Mode Bergiliran · Giliran: ${
@@ -1096,99 +1102,103 @@ export function AdventurePlayPage() {
                   </span>
                 </div>
 
-                {/* Split-Screen 2-Player Columns */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Split-Screen Equal-Height 2-Player Columns */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                   {/* PLAYER 1 PANEL */}
                   <div
-                    className={`bg-white rounded-3xl p-5 border-2 shadow-sm space-y-4 transition-opacity ${
+                    className={`bg-white/95 backdrop-blur-md rounded-3xl p-5 sm:p-6 border-2 shadow-xl flex flex-col justify-between gap-4 transition-opacity ${
                       !gameSettings.duelSimultaneous && turnActivePlayer !== 'p1' && !p1Locked
-                        ? 'opacity-60 border-[#24394D]/15'
+                        ? 'opacity-80 border-white/60'
                         : 'border-[#1677B8]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#24394D]/10">
-                      <div className="flex items-center gap-3">
-                        <AvatarBadge avatar={duelAvatars[0]} size="md" />
-                        <div>
-                          <span className="text-[11px] font-extrabold text-[#1677B8]">
-                            PEMAIN 1
-                          </span>
-                          <h2 className="font-display text-xl font-extrabold text-[#24394D]">
-                            {duelPlayers[0].name}
-                          </h2>
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+                        <div className="flex items-center gap-3">
+                          <AvatarBadge avatar={duelAvatars[0]} size="md" />
+                          <div>
+                            <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#1677B8]">
+                              Pemain 1
+                            </span>
+                            <h2 className="font-display text-xl font-extrabold text-[#1D2F40]">
+                              {duelPlayers[0].name}
+                            </h2>
+                          </div>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <p className="font-display text-2xl font-extrabold text-[#1677B8]">
+                            {p1Score}
+                          </p>
+                          <p className="text-xs font-bold text-slate-500">
+                            {p1Correct} benar · {p1Wrong} salah
+                          </p>
                         </div>
                       </div>
-                      <div className="text-right tabular-nums">
-                        <p className="font-display text-2xl font-extrabold text-[#1677B8]">
-                          {p1Score}
-                        </p>
-                        <p className="text-xs font-bold text-[#24394D]/70">
-                          {p1Correct} benar · {p1Wrong} salah
-                        </p>
-                      </div>
-                    </div>
 
-                    <ChallengeRenderer
-                      question={activeDuoPair.p1Question}
-                      locked={
-                        p1Locked || (!gameSettings.duelSimultaneous && turnActivePlayer !== 'p1')
-                      }
-                      showExplanation={showExplanation || (p1Locked && p2Locked)}
-                      compact
-                      accentTone="blue"
-                      onAnswer={(payload) => handleDuoAnswer('p1', payload)}
-                    />
+                      <ChallengeRenderer
+                        question={activeDuoPair.p1Question}
+                        locked={
+                          p1Locked || (!gameSettings.duelSimultaneous && turnActivePlayer !== 'p1')
+                        }
+                        showExplanation={showExplanation || (p1Locked && p2Locked)}
+                        compact
+                        accentTone="blue"
+                        onAnswer={(payload) => handleDuoAnswer('p1', payload)}
+                      />
+                    </div>
                   </div>
 
                   {/* PLAYER 2 PANEL */}
                   <div
-                    className={`bg-white rounded-3xl p-5 border-2 shadow-sm space-y-4 transition-opacity ${
+                    className={`bg-white/95 backdrop-blur-md rounded-3xl p-5 sm:p-6 border-2 shadow-xl flex flex-col justify-between gap-4 transition-opacity ${
                       !gameSettings.duelSimultaneous && turnActivePlayer !== 'p2' && !p2Locked
-                        ? 'opacity-60 border-[#24394D]/15'
+                        ? 'opacity-80 border-white/60'
                         : 'border-[#F4C85A]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#24394D]/10">
-                      <div className="flex items-center gap-3">
-                        <AvatarBadge avatar={duelAvatars[1]} size="md" />
-                        <div>
-                          <span className="text-[11px] font-extrabold text-[#9A6700]">
-                            PEMAIN 2
-                          </span>
-                          <h2 className="font-display text-xl font-extrabold text-[#24394D]">
-                            {duelPlayers[1].name}
-                          </h2>
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+                        <div className="flex items-center gap-3">
+                          <AvatarBadge avatar={duelAvatars[1]} size="md" />
+                          <div>
+                            <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#9A6700]">
+                              Pemain 2
+                            </span>
+                            <h2 className="font-display text-xl font-extrabold text-[#1D2F40]">
+                              {duelPlayers[1].name}
+                            </h2>
+                          </div>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <p className="font-display text-2xl font-extrabold text-[#9A6700]">
+                            {p2Score}
+                          </p>
+                          <p className="text-xs font-bold text-slate-500">
+                            {p2Correct} benar · {p2Wrong} salah
+                          </p>
                         </div>
                       </div>
-                      <div className="text-right tabular-nums">
-                        <p className="font-display text-2xl font-extrabold text-[#9A6700]">
-                          {p2Score}
-                        </p>
-                        <p className="text-xs font-bold text-[#24394D]/70">
-                          {p2Correct} benar · {p2Wrong} salah
-                        </p>
-                      </div>
-                    </div>
 
-                    <ChallengeRenderer
-                      question={activeDuoPair.p2Question}
-                      locked={
-                        p2Locked || (!gameSettings.duelSimultaneous && turnActivePlayer !== 'p2')
-                      }
-                      showExplanation={showExplanation || (p1Locked && p2Locked)}
-                      compact
-                      accentTone="amber"
-                      onAnswer={(payload) => handleDuoAnswer('p2', payload)}
-                    />
+                      <ChallengeRenderer
+                        question={activeDuoPair.p2Question}
+                        locked={
+                          p2Locked || (!gameSettings.duelSimultaneous && turnActivePlayer !== 'p2')
+                        }
+                        showExplanation={showExplanation || (p1Locked && p2Locked)}
+                        compact
+                        accentTone="amber"
+                        onAnswer={(payload) => handleDuoAnswer('p2', payload)}
+                      />
+                    </div>
                   </div>
                 </div>
 
                 {p1Locked && p2Locked && (
-                  <div className="flex justify-center pt-1">
+                  <div className="flex justify-center pt-2">
                     <button
                       type="button"
                       onClick={advanceRound}
-                      className="inline-flex items-center gap-2 px-8 py-4 rounded-xl bg-[#24394D] text-white font-display font-extrabold text-sm sm:text-base hover:bg-[#192938] shadow-md min-h-[52px] cursor-pointer"
+                      className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl bg-[#1D2F40] text-white font-display font-extrabold text-sm sm:text-base hover:bg-[#142230] shadow-xl min-h-[54px] cursor-pointer"
                     >
                       <span>
                         {inTieBreaker
@@ -1212,9 +1222,9 @@ export function AdventurePlayPage() {
             {activeMode === 'squad' && activeSquadPair && (
               <div className="space-y-4">
                 {/* Role Rotation & Mission Mode Banner */}
-                <div className="bg-white/95 rounded-2xl p-4 border border-[#24394D]/12 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-xl bg-[#E7F5E5] text-[#4F8A47] flex items-center justify-center">
+                <div className="bg-white/94 backdrop-blur-md rounded-2xl px-4 sm:px-5 py-3.5 border border-white/75 shadow-lg flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#E7F5E5] text-[#3B8249] flex items-center justify-center shrink-0">
                       <Users className="w-5 h-5" />
                     </div>
                     <div>
@@ -1222,12 +1232,12 @@ export function AdventurePlayPage() {
                         {activeSquadPair.challengeModeLabel}
                         {activeSquadPair.isCollaborationRound && ' · Bonus Kolaborasi +25'}
                       </p>
-                      <p className="text-sm font-extrabold text-[#24394D]">
+                      <p className="text-sm font-extrabold text-[#1D2F40]">
                         Peran Ronde Ini: {activeSquadRole.role} ({activeSquadRole.responsibility})
                       </p>
                     </div>
                   </div>
-                  <span className="px-3.5 py-1.5 rounded-xl bg-[#E3F4FC] text-[#1677B8] text-xs font-extrabold">
+                  <span className="text-xs font-extrabold text-[#1677B8]">
                     Giliran Aktif:{' '}
                     {squadTurnTeam === 't1'
                       ? `${squadTeamsConfig.team1Name} (${squadTeamsConfig.team1Members[currentMemberIdx]?.name || 'Anggota'})`
@@ -1235,97 +1245,101 @@ export function AdventurePlayPage() {
                   </span>
                 </div>
 
-                {/* Team 1 vs Team 2 Scoreboard & Active Challenges */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Equal-Height Team 1 vs Team 2 Scoreboard & Active Challenges */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                   {/* TEAM 1 */}
                   <div
-                    className={`bg-white rounded-3xl p-5 border-2 shadow-sm space-y-4 ${
+                    className={`bg-white/95 backdrop-blur-md rounded-3xl p-5 sm:p-6 border-2 shadow-xl flex flex-col justify-between gap-4 transition-opacity ${
                       squadTurnTeam === 't1' || t1Locked
                         ? 'border-[#1677B8]'
-                        : 'border-[#24394D]/15 opacity-65'
+                        : 'border-white/60 opacity-80'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#24394D]/10">
-                      <div className="flex items-center gap-3">
-                        <AvatarBadge avatar={squadTeamsConfig.team1Avatar} size="md" />
-                        <div>
-                          <span className="text-[11px] font-extrabold text-[#1677B8]">
-                            {squadTeamsConfig.team1Name}
-                          </span>
-                          <p className="font-display font-extrabold text-base text-[#24394D]">
-                            {squadTeamsConfig.team1Members[currentMemberIdx]?.name || 'Anggota'} ·{' '}
-                            {activeSquadRole.role}
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+                        <div className="flex items-center gap-3">
+                          <AvatarBadge avatar={squadTeamsConfig.team1Avatar} size="md" />
+                          <div>
+                            <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#1677B8]">
+                              {squadTeamsConfig.team1Name}
+                            </span>
+                            <p className="font-display font-extrabold text-base text-[#1D2F40]">
+                              {squadTeamsConfig.team1Members[currentMemberIdx]?.name || 'Anggota'} ·{' '}
+                              {activeSquadRole.role}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <p className="font-display text-2xl font-extrabold text-[#1677B8]">
+                            {t1Score}
+                          </p>
+                          <p className="text-[11px] font-bold text-[#3B8249]">
+                            Kolaborasi: +{t1Collab}
                           </p>
                         </div>
                       </div>
-                      <div className="text-right tabular-nums">
-                        <p className="font-display text-2xl font-extrabold text-[#1677B8]">
-                          {t1Score}
-                        </p>
-                        <p className="text-[11px] font-bold text-[#4F8A47]">
-                          Kolaborasi: +{t1Collab}
-                        </p>
-                      </div>
-                    </div>
 
-                    <ChallengeRenderer
-                      question={activeSquadPair.team1Question}
-                      locked={t1Locked || squadTurnTeam !== 't1'}
-                      showExplanation={showExplanation || (t1Locked && t2Locked)}
-                      compact
-                      accentTone="blue"
-                      onAnswer={(payload) => handleSquadAnswer('t1', payload)}
-                    />
+                      <ChallengeRenderer
+                        question={activeSquadPair.team1Question}
+                        locked={t1Locked || squadTurnTeam !== 't1'}
+                        showExplanation={showExplanation || (t1Locked && t2Locked)}
+                        compact
+                        accentTone="blue"
+                        onAnswer={(payload) => handleSquadAnswer('t1', payload)}
+                      />
+                    </div>
                   </div>
 
                   {/* TEAM 2 */}
                   <div
-                    className={`bg-white rounded-3xl p-5 border-2 shadow-sm space-y-4 ${
+                    className={`bg-white/95 backdrop-blur-md rounded-3xl p-5 sm:p-6 border-2 shadow-xl flex flex-col justify-between gap-4 transition-opacity ${
                       squadTurnTeam === 't2' || t2Locked
                         ? 'border-[#4F8A47]'
-                        : 'border-[#24394D]/15 opacity-65'
+                        : 'border-white/60 opacity-80'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#24394D]/10">
-                      <div className="flex items-center gap-3">
-                        <AvatarBadge avatar={squadTeamsConfig.team2Avatar} size="md" />
-                        <div>
-                          <span className="text-[11px] font-extrabold text-[#4F8A47]">
-                            {squadTeamsConfig.team2Name}
-                          </span>
-                          <p className="font-display font-extrabold text-base text-[#24394D]">
-                            {squadTeamsConfig.team2Members[currentMemberIdx]?.name || 'Anggota'} ·{' '}
-                            {activeSquadRole.role}
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+                        <div className="flex items-center gap-3">
+                          <AvatarBadge avatar={squadTeamsConfig.team2Avatar} size="md" />
+                          <div>
+                            <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#3B8249]">
+                              {squadTeamsConfig.team2Name}
+                            </span>
+                            <p className="font-display font-extrabold text-base text-[#1D2F40]">
+                              {squadTeamsConfig.team2Members[currentMemberIdx]?.name || 'Anggota'} ·{' '}
+                              {activeSquadRole.role}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <p className="font-display text-2xl font-extrabold text-[#3B8249]">
+                            {t2Score}
+                          </p>
+                          <p className="text-[11px] font-bold text-[#1677B8]">
+                            Kolaborasi: +{t2Collab}
                           </p>
                         </div>
                       </div>
-                      <div className="text-right tabular-nums">
-                        <p className="font-display text-2xl font-extrabold text-[#4F8A47]">
-                          {t2Score}
-                        </p>
-                        <p className="text-[11px] font-bold text-[#1677B8]">
-                          Kolaborasi: +{t2Collab}
-                        </p>
-                      </div>
-                    </div>
 
-                    <ChallengeRenderer
-                      question={activeSquadPair.team2Question}
-                      locked={t2Locked || squadTurnTeam !== 't2'}
-                      showExplanation={showExplanation || (t1Locked && t2Locked)}
-                      compact
-                      accentTone="green"
-                      onAnswer={(payload) => handleSquadAnswer('t2', payload)}
-                    />
+                      <ChallengeRenderer
+                        question={activeSquadPair.team2Question}
+                        locked={t2Locked || squadTurnTeam !== 't2'}
+                        showExplanation={showExplanation || (t1Locked && t2Locked)}
+                        compact
+                        accentTone="green"
+                        onAnswer={(payload) => handleSquadAnswer('t2', payload)}
+                      />
+                    </div>
                   </div>
                 </div>
 
                 {t1Locked && t2Locked && (
-                  <div className="flex justify-center pt-1">
+                  <div className="flex justify-center pt-2">
                     <button
                       type="button"
                       onClick={advanceRound}
-                      className="inline-flex items-center gap-2 px-8 py-4 rounded-xl bg-[#24394D] text-white font-display font-extrabold text-sm sm:text-base hover:bg-[#192938] shadow-md min-h-[52px] cursor-pointer"
+                      className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl bg-[#1D2F40] text-white font-display font-extrabold text-sm sm:text-base hover:bg-[#142230] shadow-xl min-h-[54px] cursor-pointer"
                     >
                       <Sparkles className="w-4 h-4 text-[#F4C85A]" />
                       <span>
@@ -1386,6 +1400,6 @@ export function AdventurePlayPage() {
           </div>
         </div>
       )}
-    </div>
+    </ScenicGameBackdrop>
   );
 }

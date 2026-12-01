@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { AvatarBadge, AvatarSvg } from '../components/adventure/AvatarBadge';
+import { ScenicGameBackdrop } from '../components/adventure/ScenicGameBackdrop';
 import { formatDurationCompact } from '../engine/questionEngine';
 import { ARENA_CONFIGS } from '../data/gameQuestionBank';
 import { saveGameResultToRealtimeDatabase } from '../services/firebase';
@@ -98,26 +99,26 @@ export function GameResultsPage() {
           : 'Tetap semangat! Ayo baca pembahasan di bawah bersama Aqua supaya sesi berikutnya meraih juara!';
 
     return (
-      <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-[#E3F4FC] via-[#F4F7FA] to-[#F4F7FA] py-8 sm:py-12 relative overflow-hidden">
+      <ScenicGameBackdrop imageUrl={arenaMeta.imageUrl} tone="ocean" className="py-8 sm:py-12">
         {/* Lightweight Confetti */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-40 overflow-hidden" aria-hidden="true">
           {CONFETTI_PIECES.map((c, idx) => (
             <span
               key={idx}
-              className="absolute top-2 w-3 h-3 rounded-sm opacity-80 animate-bounce"
+              className="absolute top-2 w-3 h-3 rounded-sm opacity-85 animate-bounce"
               style={{ left: c.left, backgroundColor: c.color, animationDelay: c.delay }}
             />
           ))}
         </div>
 
         <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6 relative z-10">
-          <div className="bg-white rounded-3xl p-6 sm:p-9 border-2 border-[#70C8E8]/50 shadow-lg space-y-6">
+          <div className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-9 border border-white/80 shadow-2xl space-y-6">
             {/* Winner & Mascot Celebration */}
             <div className="text-center space-y-3">
-              <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-xl bg-[#FFF5D6] border border-[#F4C85A] text-xs font-extrabold text-[#9A6700]">
+              <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-[#9A6700]">
                 <Sparkles className="w-3.5 h-3.5" />
-                MISSION COMPLETED! · {arenaMeta.name}
-              </span>
+                Mission Completed! · {arenaMeta.name}
+              </p>
 
               <div className="flex items-center justify-center gap-4 pt-1">
                 <Trophy className="w-14 h-14 text-[#F4C85A]" />
@@ -347,9 +348,9 @@ export function GameResultsPage() {
 
           {/* EXPANDABLE PEMBAHASAN */}
           {showReview && (
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#24394D]/12 space-y-4">
+            <div className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-white/80 shadow-2xl space-y-4">
               <h2 className="font-display text-xl font-extrabold text-[#24394D]">
-                Pembahasan Soal & Jawaban Sesi Ini ({adventureSession.answers.length} Catatan)
+                Pembahasan Soal &amp; Jawaban Sesi Ini ({adventureSession.answers.length} Catatan)
               </h2>
               <div className="space-y-3">
                 {adventureSession.answers.map((ans, idx) => (
@@ -391,15 +392,15 @@ export function GameResultsPage() {
             </div>
           )}
         </div>
-      </div>
+      </ScenicGameBackdrop>
     );
   }
 
   // Fallback for Classic 4 Mini Games results or empty state
   if (!legacyRecord) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] bg-[#F4F7FA] flex items-center justify-center p-6">
-        <div className="bg-white rounded-2xl p-8 border border-[#24394D]/10 max-w-md w-full text-center space-y-4">
+      <ScenicGameBackdrop preset="game-center" tone="ocean" className="flex items-center justify-center p-6">
+        <div className="bg-white/95 backdrop-blur-md rounded-3xl p-8 border border-white/80 shadow-2xl max-w-md w-full text-center space-y-4">
           <Trophy className="w-10 h-10 text-[#F4C85A] mx-auto" />
           <h1 className="font-display text-2xl font-extrabold text-[#24394D]">
             Belum Ada Hasil Permainan
@@ -414,14 +415,14 @@ export function GameResultsPage() {
             Buka Game Center
           </Link>
         </div>
-      </div>
+      </ScenicGameBackdrop>
     );
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F4F7FA] py-12">
+    <ScenicGameBackdrop preset="game-center" tone="ocean" className="py-12">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-6">
-        <div className="bg-white rounded-2xl p-7 sm:p-9 border border-[#24394D]/12 space-y-6">
+        <div className="bg-white/95 backdrop-blur-md rounded-3xl p-7 sm:p-9 border border-white/80 shadow-2xl space-y-6">
           <div className="text-center space-y-2">
             <p className="text-xs font-bold text-[#1677B8]">
               MISSION COMPLETED · {legacyRecord.gameTitle}
@@ -568,6 +569,6 @@ export function GameResultsPage() {
           </div>
         </div>
       </div>
-    </div>
+    </ScenicGameBackdrop>
   );
 }

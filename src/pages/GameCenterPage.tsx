@@ -33,6 +33,7 @@ import {
   WaterCycleTopic,
 } from '../types';
 import { AvatarBadge, AvatarPicker, AvatarSvg } from '../components/adventure/AvatarBadge';
+import { ScenicGameBackdrop } from '../components/adventure/ScenicGameBackdrop';
 import { detectMultiTouchSupport, getSquadRolesForCount } from '../engine/questionEngine';
 import { audioService } from '../services/audioService';
 
@@ -206,107 +207,107 @@ export function GameCenterPage() {
   ];
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F4F7FA]">
-      {/* HERO GAME CENTER WITH 3D ENVIRONMENT */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#0F4C7A] via-[#1677B8] to-[#3DA5D9] text-white">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-          <div className="lg:col-span-7 space-y-4 relative z-10">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/15 border border-white/25 text-xs font-extrabold tracking-wide">
-              <Sparkles className="w-4 h-4 text-[#F4C85A]" />
-              <span>GAME CENTER · THE JOURNEY OF A WATER DROP</span>
+    <ScenicGameBackdrop preset="game-center" tone="ocean" className="py-6 sm:py-8">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        {/* HERO GAME CENTER WITH 3D ENVIRONMENT OVER BLURRED PHOTO */}
+        <section className="relative overflow-hidden rounded-3xl bg-[#0A2D4A]/60 backdrop-blur-md border border-white/25 text-white shadow-2xl">
+          <div className="px-6 sm:px-8 lg:px-10 py-7 lg:py-9 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-7 space-y-4 relative z-10">
+              <p className="inline-flex items-center gap-2 text-xs font-extrabold tracking-widest uppercase text-[#F4C85A]">
+                <Sparkles className="w-4 h-4" />
+                <span>Game Center · The Journey of a Water Drop</span>
+              </p>
+
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/95 p-2 shadow-lg shrink-0">
+                  <AvatarSvg avatar="aqua" className="w-full h-full" />
+                </div>
+                <div>
+                  <h1 className="font-hero text-3xl sm:text-5xl font-bold tracking-wide leading-tight">
+                    PILIH PETUALANGANMU!
+                  </h1>
+                  <p className="text-sm sm:text-base text-white/90 mt-1.5 max-w-xl leading-relaxed">
+                    Media permainan edukatif interaktif IPAS Kelas V SD/MI untuk Smartboard dan perangkat siswa. Selesaikan misi siklus air, kumpulkan Water Energy, dan raih juara!
+                  </p>
+                </div>
+              </div>
+
+              {/* Quick Navigation Buttons */}
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={handleStartAdventure}
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-[#F4C85A] text-[#1D2F40] font-display font-extrabold text-sm sm:text-base hover:bg-[#e5b848] shadow-md transition-all min-h-[48px] cursor-pointer"
+                >
+                  <Play className="w-5 h-5 fill-current" />
+                  <span>Mulai Permainan ({selectedMode.toUpperCase()})</span>
+                </button>
+
+                <Link
+                  to="/leaderboard"
+                  onClick={() => audioService.playClick()}
+                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-white text-[#1677B8] font-display font-extrabold text-sm hover:bg-[#E8F6FE] transition-colors min-h-[48px] shadow-xs"
+                >
+                  <Trophy className="w-4 h-4 text-[#D98A00]" />
+                  <span>Leaderboard ({totalLeaderboardCount})</span>
+                </Link>
+
+                <Link
+                  to="/guide"
+                  onClick={() => audioService.playClick()}
+                  className="inline-flex items-center gap-2 px-4 py-3.5 rounded-2xl bg-white/15 border border-white/30 text-white font-display font-bold text-sm hover:bg-white/25 transition-colors min-h-[48px]"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>Petunjuk Permainan</span>
+                </Link>
+
+                <Link
+                  to="/learn/classic-games"
+                  onClick={() => audioService.playClick()}
+                  className="inline-flex items-center gap-2 px-4 py-3.5 rounded-2xl bg-white/10 border border-white/25 text-white font-display font-bold text-sm hover:bg-white/20 transition-colors min-h-[48px]"
+                >
+                  <Gamepad2 className="w-4 h-4" />
+                  <span>4 Mini Games Klasik</span>
+                </Link>
+              </div>
             </div>
 
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/95 p-2 shadow-lg shrink-0">
-                <AvatarSvg avatar="aqua" className="w-full h-full" />
+            {/* 3D Interactive World Preview */}
+            <div className="lg:col-span-5">
+              <div className="rounded-2xl overflow-hidden border border-white/35 shadow-2xl bg-[#CFEAF8] h-[240px] sm:h-[280px] relative">
+                <WaterCycleWorld3D
+                  mode="hero"
+                  activeStage="all"
+                  showLabels={false}
+                  className="w-full h-full"
+                />
+                <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between bg-[#112A3E]/85 backdrop-blur-xs text-white px-3.5 py-2 rounded-xl text-xs font-bold">
+                  <span>5 Arena Petualangan Siklus Air 3D</span>
+                  <span className="text-[#F4C85A]">Siap Smartboard</span>
+                </div>
               </div>
-              <div>
-                <h1 className="font-hero text-3xl sm:text-5xl font-bold tracking-wide leading-tight">
-                  PILIH PETUALANGANMU!
-                </h1>
-                <p className="text-sm sm:text-base text-white/90 mt-1 max-w-xl">
-                  Media permainan edukatif interaktif IPAS Kelas V SD/MI untuk Smartboard dan perangkat siswa. Selesaikan misi siklus air, kumpulkan Water Energy, dan raih juara!
-                </p>
-              </div>
-            </div>
-
-            {/* Quick Navigation Buttons */}
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleStartAdventure}
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#F4C85A] text-[#24394D] font-display font-extrabold text-sm sm:text-base hover:bg-[#e5b848] shadow-md transition-all min-h-[48px] cursor-pointer"
-              >
-                <Play className="w-5 h-5 fill-current" />
-                <span>Mulai Permainan ({selectedMode.toUpperCase()})</span>
-              </button>
-
-              <Link
-                to="/leaderboard"
-                onClick={() => audioService.playClick()}
-                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white text-[#1677B8] font-display font-extrabold text-sm hover:bg-[#E8F6FE] transition-colors min-h-[48px]"
-              >
-                <Trophy className="w-4 h-4 text-[#D98A00]" />
-                <span>Leaderboard ({totalLeaderboardCount})</span>
-              </Link>
-
-              <Link
-                to="/guide"
-                onClick={() => audioService.playClick()}
-                className="inline-flex items-center gap-2 px-4 py-3.5 rounded-xl bg-white/15 border border-white/30 text-white font-display font-bold text-sm hover:bg-white/25 transition-colors min-h-[48px]"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>Petunjuk Permainan</span>
-              </Link>
-
-              <Link
-                to="/learn/classic-games"
-                onClick={() => audioService.playClick()}
-                className="inline-flex items-center gap-2 px-4 py-3.5 rounded-xl bg-white/10 border border-white/25 text-white font-display font-bold text-sm hover:bg-white/20 transition-colors min-h-[48px]"
-              >
-                <Gamepad2 className="w-4 h-4" />
-                <span>4 Mini Games Klasik</span>
-              </Link>
             </div>
           </div>
+        </section>
 
-          {/* 3D Interactive World Preview */}
-          <div className="lg:col-span-5">
-            <div className="rounded-2xl overflow-hidden border-2 border-white/30 shadow-xl bg-[#CFEAF8] h-[240px] sm:h-[280px] relative">
-              <WaterCycleWorld3D
-                mode="hero"
-                activeStage="all"
-                showLabels={false}
-                className="w-full h-full"
-              />
-              <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between bg-[#24394D]/80 text-white px-3 py-1.5 rounded-xl text-xs font-bold">
-                <span>5 Arena Petualangan Siklus Air 3D</span>
-                <span className="text-[#F4C85A]">Siap Smartboard</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* 3 GAME MODE CARDS */}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-2xl font-extrabold text-[#24394D]">
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="text-white">
+              <h2 className="font-display text-2xl font-extrabold drop-shadow-xs">
                 1. Pilih Mode Petualangan
               </h2>
-              <p className="text-sm text-[#24394D]/70">
+              <p className="text-sm text-white/85">
                 Ketuk salah satu mode di bawah untuk mengatur pemain dan tantangan.
               </p>
             </div>
             <span
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border backdrop-blur-sm ${
                 firebaseLeaderboardStatus === 'ONLINE'
-                  ? 'bg-[#E7F5E5] border-[#83BC7A] text-[#3B7334]'
+                  ? 'bg-emerald-950/65 border-emerald-300/60 text-emerald-100'
                   : firebaseLeaderboardStatus === 'ERROR'
-                    ? 'bg-red-50 border-red-300 text-red-700'
-                    : 'bg-[#FFF5D6] border-[#F4C85A] text-[#9A6700]'
+                    ? 'bg-red-950/75 border-red-300/60 text-red-100'
+                    : 'bg-amber-950/65 border-amber-300/60 text-amber-100'
               }`}
             >
               {firebaseLeaderboardStatus === 'ONLINE'
@@ -319,7 +320,7 @@ export function GameCenterPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
             {modeCards.map((card) => {
               const Icon = card.icon;
               const isSelected = selectedMode === card.id;
@@ -331,10 +332,10 @@ export function GameCenterPage() {
                     audioService.playClick();
                     setSelectedMode(card.id);
                   }}
-                  className={`text-left rounded-2xl p-6 border-2 transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                  className={`text-left rounded-3xl p-6 border-2 transition-all cursor-pointer flex flex-col justify-between gap-4 backdrop-blur-md ${
                     isSelected
-                      ? `bg-white ${card.accentBorder} shadow-md ring-2 ring-[#70C8E8]/40`
-                      : 'bg-white/90 border-[#24394D]/12 hover:border-[#70C8E8]'
+                      ? `bg-white ${card.accentBorder} shadow-2xl ring-2 ring-white/80`
+                      : 'bg-white/92 border-white/70 hover:bg-white hover:border-[#70C8E8] shadow-xl'
                   }`}
                 >
                   <div className="space-y-3">
@@ -349,24 +350,24 @@ export function GameCenterPage() {
                       )}
                     </div>
                     <div>
-                      <h3 className="font-display text-2xl font-extrabold text-[#24394D]">
+                      <h3 className="font-display text-2xl font-extrabold text-[#1D2F40]">
                         {card.title}
                       </h3>
-                      <p className="text-sm text-[#24394D]/75 mt-1">{card.subtitle}</p>
+                      <p className="text-sm text-slate-600 mt-1">{card.subtitle}</p>
                     </div>
                   </div>
 
-                  <div className="space-y-1.5 pt-3 border-t border-[#24394D]/10 text-xs">
-                    <p className="font-bold text-[#24394D]">
+                  <div className="space-y-1.5 pt-3 border-t border-slate-200/80 text-xs">
+                    <p className="font-bold text-[#1D2F40]">
                       Pemain: <span className="text-[#1677B8]">{card.playersInfo}</span>
                     </p>
-                    <p className="font-semibold text-[#24394D]/80">
+                    <p className="font-semibold text-slate-600">
                       Tantangan: {card.roundsInfo}
                     </p>
-                    <p className="font-semibold text-[#24394D]/80">
+                    <p className="font-semibold text-slate-600">
                       Skor: {card.scoringInfo}
                     </p>
-                    <p className="text-[#4F8A47] font-bold pt-1">Cocok untuk: {card.bestFor}</p>
+                    <p className="text-[#3B8249] font-bold pt-1">Cocok untuk: {card.bestFor}</p>
                   </div>
                 </button>
               );
@@ -375,7 +376,7 @@ export function GameCenterPage() {
         </section>
 
         {/* MODE SETUP & AVATAR CONFIG */}
-        <section className="bg-white rounded-2xl p-6 sm:p-7 border border-[#24394D]/12 space-y-6 shadow-xs">
+        <section className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-white/80 space-y-6 shadow-2xl">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#24394D]/10 pb-4">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#24394D]">
@@ -936,15 +937,15 @@ export function GameCenterPage() {
         </section>
 
         {/* 5 ARENA SHOWCASE */}
-        <section className="space-y-3">
-          <h2 className="font-display text-xl font-extrabold text-[#24394D]">
+        <section className="space-y-4">
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white drop-shadow-xs">
             5 Arena Petualangan Siklus Air
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {ARENA_CONFIGS.map((arena) => (
               <div
                 key={arena.id}
-                className="bg-white rounded-2xl overflow-hidden border border-[#24394D]/10 flex flex-col"
+                className="bg-white/95 backdrop-blur-md rounded-2xl overflow-hidden border border-white/80 shadow-xl flex flex-col"
               >
                 <div className="aspect-[16/10] bg-[#CFEAF8] overflow-hidden relative">
                   <img
@@ -954,23 +955,23 @@ export function GameCenterPage() {
                     className="w-full h-full object-cover"
                   />
                   <span
-                    className="absolute top-2 left-2 px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold text-white"
+                    className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold text-white shadow-xs"
                     style={{ backgroundColor: arena.accentColor }}
                   >
                     {arena.topic}
                   </span>
                 </div>
-                <div className="p-3.5 space-y-1">
-                  <h3 className="font-display font-extrabold text-sm text-[#24394D]">
+                <div className="p-4 space-y-1">
+                  <h3 className="font-display font-extrabold text-sm text-[#1D2F40]">
                     {arena.name}
                   </h3>
-                  <p className="text-xs text-[#24394D]/70 leading-snug">{arena.tagline}</p>
+                  <p className="text-xs text-slate-600 leading-snug">{arena.tagline}</p>
                 </div>
               </div>
             ))}
           </div>
         </section>
       </div>
-    </div>
+    </ScenicGameBackdrop>
   );
 }

@@ -10,6 +10,7 @@ import { useAppStore } from '../store/useAppStore';
 import { GameResultRecord } from '../types';
 import { audioService } from '../services/audioService';
 import { saveGameResultToRealtimeDatabase } from '../services/firebase';
+import { ScenicGameBackdrop } from '../components/adventure/ScenicGameBackdrop';
 
 type MiniGameKey = 'arrange' | 'match' | 'build' | 'save-aqua';
 
@@ -76,12 +77,12 @@ export function MiniGamesPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F4F7FA]">
+    <ScenicGameBackdrop preset="game-center" tone="ocean">
       <WorkspaceBar title="Mini Games Edukatif" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         {/* Game Selector Tabs */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {GAMES_META.map((g) => {
             const Icon = g.icon;
             const isSelected = activeGame === g.id;
@@ -94,39 +95,39 @@ export function MiniGamesPage() {
                   audioService.playClick();
                   setActiveGame(g.id);
                 }}
-                className={`text-left p-4 rounded-2xl border-2 transition-colors cursor-pointer ${
+                className={`text-left p-4 rounded-2xl border-2 transition-all cursor-pointer backdrop-blur-md shadow-lg ${
                   isSelected
-                    ? 'bg-white border-[#1677B8] shadow-sm'
-                    : 'bg-white/85 border-[#24394D]/10 hover:border-[#70C8E8]'
+                    ? 'bg-white border-[#1677B8] shadow-xl ring-2 ring-white/75'
+                    : 'bg-white/90 border-white/70 hover:bg-white hover:border-[#70C8E8]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="w-9 h-9 rounded-xl bg-[#70C8E8]/25 text-[#1677B8] flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl bg-[#E3F4FC] text-[#1677B8] flex items-center justify-center">
                     <Icon className="w-5 h-5" />
                   </div>
                   {isDone && (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#4F8A47]">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#3B8249]">
                       <CheckCircle2 className="w-4 h-4" /> Tuntas
                     </span>
                   )}
                 </div>
-                <h2 className="font-display text-sm font-extrabold text-[#24394D]">
+                <h2 className="font-display text-sm font-extrabold text-[#1D2F40]">
                   {g.title}
                 </h2>
-                <p className="text-xs text-[#24394D]/70 mt-1">{g.desc}</p>
+                <p className="text-xs text-slate-600 mt-1">{g.desc}</p>
               </button>
             );
           })}
         </div>
 
         {/* Active Game Stage */}
-        <div>
+        <div className="bg-white/95 backdrop-blur-md rounded-3xl p-4 sm:p-6 border border-white/80 shadow-2xl">
           {activeGame === 'arrange' && <ArrangeGame onFinish={handleFinish} />}
           {activeGame === 'match' && <MatchGame onFinish={handleFinish} />}
           {activeGame === 'build' && <BuildGame onFinish={handleFinish} />}
           {activeGame === 'save-aqua' && <SaveAquaGame onFinish={handleFinish} />}
         </div>
       </div>
-    </div>
+    </ScenicGameBackdrop>
   );
 }
