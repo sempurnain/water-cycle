@@ -463,25 +463,24 @@ function sanitizeAvatar(av: GameAvatarId | undefined): GameAvatarId {
   return av && VALID_AVATARS.includes(av) ? av : 'aqua';
 }
 
-let initialAuthPromise: Promise<User | null> | null = null;
+let initialAuthReadyPromise: Promise<void> | null = null;
 let pendingAnonSignIn: Promise<User> | null = null;
 
-function waitForInitialAuthState(): Promise<User | null> {
-  if (auth.currentUser) return Promise.resolve(auth.currentUser);
-  if (!initialAuthPromise) {
-    initialAuthPromise = new Promise((resolve) => {
-      const unsub = onAuthStateChanged(auth, (user) => {
+function waitForInitialAuthReady(): Promise<void> {
+  if (auth.currentUser) return Promise.resolve();
+  if (!initialAuthReadyPromise) {
+    initialAuthReadyPromise = new Promise<void>((resolve) => {
+      const unsub = onAuthStateChanged(auth, () => {
         unsub();
-        resolve(user);
+        resolve();
       });
     });
   }
-  return initialAuthPromise;
+  return initialAuthReadyPromise;
 }
 
 export async function ensurePlayerAuth(): Promise<User> {
-  const existingUser = await waitForInitialAuthState();
-  if (existingUser) return existingUser;
+  await waitForInitialAuthReady();
   if (auth.currentUser) return auth.currentUser;
 
   if (!pendingAnonSignIn) {
@@ -517,12 +516,30 @@ function extractCompletedStages(session: GameSessionRecord): string[] {
   return [session.arenaId || 'Siklus Air'];
 }
 
+export function formatRealtimeAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  const combined = `${code} ${msg}`;
+  if (
+    combined.includes('operation-not-allowed') ||
+    combined.includes('admin-restricted') ||
+    combined.includes('ADMIN_ONLY_OPERATION')
+  ) {
+    return 'Anonymous Authentication belum diaktifkan di Firebase Console (Authentication → Sign-in method → Anonymous → Enable). Pembacaan leaderboard tetap aktif, namun penyimpanan skor membutuhkan UID pemain yang terautentikasi.';
+  }
+  return `Gagal autentikasi Firebase (${code || 'unknown'}): ${msg}`;
+}
+
 export async function saveGameResultToRealtimeDatabase(
   session: GameSessionRecord,
   className?: string,
 ): Promise<{
   synced: boolean;
   uid?: string;
+  path?: string;
   reason?: 'auth-error' | 'permission-denied' | 'offline' | 'disabled' | 'error';
   errorMessage?: string;
 }> {
@@ -533,18 +550,26 @@ export async function saveGameResultToRealtimeDatabase(
   let user: User;
   try {
     user = await ensurePlayerAuth();
+    // Ensure a valid Firebase ID token is attached before RTDB write
+    await user.getIdToken();
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
     return {
       synced: false,
       reason: 'auth-error',
-      errorMessage: msg.includes('operation-not-allowed') || msg.includes('admin-restricted')
-        ? 'Anonymous Authentication belum diaktifkan di Firebase Console.'
-        : msg,
+      errorMessage: formatRealtimeAuthError(err),
     };
   }
 
   const uid = user.uid;
+  if (!uid) {
+    return {
+      synced: false,
+      reason: 'auth-error',
+      errorMessage: 'UID autentikasi kosong. Penulisan dibatalkan demi keamanan.',
+    };
+  }
+
+  const writeBasePath = `leaderboard/${uid}`;
   const safeSessionId = sanitizeDocId(session.sessionId);
   const completedStages = extractCompletedStages(session);
   const participantNames = session.participants
@@ -568,7 +593,8 @@ export async function saveGameResultToRealtimeDatabase(
     .slice(0, 80);
 
   const rawClassId = session.settings.classId?.trim();
-  const validClassId = rawClassId && !rawClassId.startsWith('demo-') ? sanitizeDocId(rawClassId) : undefined;
+  const validClassId =
+    rawClassId && !rawClassId.startsWith('demo-') ? sanitizeDocId(rawClassId) : undefined;
 
   const sessionPayload: Record<string, unknown> = {
     playerUid: uid,
@@ -590,14 +616,10 @@ export async function saveGameResultToRealtimeDatabase(
     sessionPayload.classId = validClassId;
   }
 
-  const multiPathUpdates: Record<string, unknown> = {
-    [`game_sessions/${uid}/${safeSessionId}`]: sessionPayload,
-    [`player_profiles/${uid}`]: {
-      uid,
-      lastPlayerName: participantNames[0],
-      lastMode: session.mode,
-      updatedAt: rtdbServerTimestamp(),
-    },
+  // Strictly write ONLY inside `leaderboard/${uid}/...` to match Rules:
+  // rules.leaderboard.$uid -> ".write": "auth != null && auth.uid === $uid"
+  const updatesUnderUid: Record<string, unknown> = {
+    [`sessions/${safeSessionId}`]: sessionPayload,
   };
 
   if (session.settings.saveToLeaderboard !== false) {
@@ -629,7 +651,7 @@ export async function saveGameResultToRealtimeDatabase(
           entryPayload.className = className.trim().slice(0, 120);
         }
       }
-      multiPathUpdates[`leaderboard_entries/${uid}/${entryId}`] = entryPayload;
+      updatesUnderUid[`entries/${entryId}`] = entryPayload;
     } else if ((session.mode === 'duel' || session.mode === 'squad') && session.participants.length >= 2) {
       const [first, second] = session.participants;
       const pairs = [
@@ -638,16 +660,14 @@ export async function saveGameResultToRealtimeDatabase(
       ];
       pairs.forEach(({ self, opp, tag }) => {
         const entryId = sanitizeDocId(`lb_${safeSessionId}_${tag}`);
-        const selfName = (
-          session.mode === 'squad' ? self.teamName || self.name : self.name
-        )
-          .trim()
-          .slice(0, 80) || 'Peserta';
-        const oppName = (
-          session.mode === 'squad' ? opp.teamName || opp.name : opp.name
-        )
-          .trim()
-          .slice(0, 80) || 'Lawan';
+        const selfName =
+          (session.mode === 'squad' ? self.teamName || self.name : self.name)
+            .trim()
+            .slice(0, 80) || 'Peserta';
+        const oppName =
+          (session.mode === 'squad' ? opp.teamName || opp.name : opp.name)
+            .trim()
+            .slice(0, 80) || 'Lawan';
 
         const entryPayload: Record<string, unknown> = {
           playerUid: uid,
@@ -678,7 +698,7 @@ export async function saveGameResultToRealtimeDatabase(
             entryPayload.className = className.trim().slice(0, 120);
           }
         }
-        multiPathUpdates[`leaderboard_entries/${uid}/${entryId}`] = entryPayload;
+        updatesUnderUid[`entries/${entryId}`] = entryPayload;
       });
     } else if (session.mode === 'squad' && session.participants[0]) {
       const t1 = session.participants[0];
@@ -709,188 +729,233 @@ export async function saveGameResultToRealtimeDatabase(
           entryPayload.className = className.trim().slice(0, 120);
         }
       }
-      multiPathUpdates[`leaderboard_entries/${uid}/${entryId}`] = entryPayload;
+      updatesUnderUid[`entries/${entryId}`] = entryPayload;
     }
   }
 
   try {
     await Promise.race([
-      update(ref(rtdb), multiPathUpdates),
+      update(ref(rtdb, writeBasePath), updatesUnderUid),
       new Promise<never>((_, reject) =>
         window.setTimeout(() => reject(new Error('RTDB_TIMEOUT_OFFLINE')), 5500),
       ),
     ]);
-    return { synced: true, uid };
+    return { synced: true, uid, path: writeBasePath };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes('RTDB_TIMEOUT_OFFLINE')) {
       return {
         synced: false,
         uid,
+        path: writeBasePath,
         reason: 'offline',
-        errorMessage: 'Koneksi sedang lambat atau offline; skor akan dikirim ulang otomatis.',
+        errorMessage: `Koneksi lambat atau offline saat menulis ke path ${writeBasePath}. Data lokal tetap aman dan akan dikirim ulang otomatis.`,
       };
     }
     if (message.toLowerCase().includes('permission_denied')) {
       return {
         synced: false,
         uid,
+        path: writeBasePath,
         reason: 'permission-denied',
-        errorMessage: 'Rules Realtime Database menolak penulisan. Periksa konfigurasi Rules.',
+        errorMessage: `PERMISSION_DENIED saat menulis ke path /${writeBasePath} (UID aktif: ${uid}). Pastikan Rules Firebase mengizinkan ".write": "auth != null && auth.uid === $uid" di node leaderboard/$uid.`,
       };
     }
-    return { synced: false, uid, reason: 'error', errorMessage: message };
+    return {
+      synced: false,
+      uid,
+      path: writeBasePath,
+      reason: 'error',
+      errorMessage: `Gagal menulis ke path /${writeBasePath}: ${message}`,
+    };
   }
 }
 
-export function subscribeRealtimeLeaderboard(
-  onData: (entries: LeaderboardEntry[]) => void,
+function parseEntryRecord(
+  entryKey: string,
+  ownerUid: string,
+  data: Record<string, unknown>,
+): LeaderboardEntry {
+  return {
+    id: entryKey,
+    sessionId: String(data.sessionId || entryKey),
+    playerUid: String(data.playerUid || ownerUid || ''),
+    mode: (data.mode as GameMode) || 'solo',
+    participantName: String(data.participantName || data.playerName || 'Peserta'),
+    avatar: sanitizeAvatar(data.avatar as GameAvatarId),
+    teamName: data.teamName ? String(data.teamName) : undefined,
+    opponentName: data.opponentName ? String(data.opponentName) : undefined,
+    opponentScore:
+      typeof data.opponentScore === 'number' ? Number(data.opponentScore) : undefined,
+    isDraw: Boolean(data.isDraw),
+    isWinner: Boolean(data.isWinner),
+    score: Number(data.score || 0),
+    accuracy: Number(data.accuracy || 0),
+    durationSeconds: Number(data.durationSeconds || 0),
+    correctCount: Number(data.correctCount || 0),
+    wrongCount: Number(data.wrongCount || 0),
+    completedStages: Array.isArray(data.completedStages)
+      ? data.completedStages.map(String)
+      : undefined,
+    classId: data.classId ? String(data.classId) : undefined,
+    className: data.className ? String(data.className) : undefined,
+    playedAt: String(data.playedAt || new Date().toISOString()),
+    storageMode: 'rtdb',
+  };
+}
+
+function parseSessionRecord(
+  sessKey: string,
+  ownerUid: string,
+  data: Record<string, unknown>,
+): GameSessionRecord {
+  const names: string[] = Array.isArray(data.participantNames)
+    ? data.participantNames.map((n: unknown) => String(n))
+    : ['Peserta'];
+  const scores: number[] = Array.isArray(data.participantScores)
+    ? data.participantScores.map((s: unknown) => Number(s))
+    : [0];
+  const mode = (data.mode as GameMode) || 'solo';
+
+  const participants: GameParticipantResult[] = names.map((name: string, idx: number) => ({
+    participantId:
+      mode === 'solo' ? 'solo' : mode === 'duel' ? `p${idx + 1}` : `t${idx + 1}`,
+    name,
+    teamName: mode === 'squad' ? name : undefined,
+    avatar: idx === 0 ? 'aqua' : 'sunny',
+    score: scores[idx] ?? 0,
+    speedBonus: 0,
+    specialBonus: 0,
+    collaborationBonus: 0,
+    correctCount: 0,
+    wrongCount: 0,
+    totalAnswered: 0,
+    accuracy: 100,
+    totalTimeMs: Number(data.durationSeconds || 0) * 1000,
+  }));
+
+  return {
+    sessionId: String(data.sessionId || sessKey),
+    playerUid: String(data.playerUid || ownerUid || ''),
+    mode,
+    status: 'completed',
+    arenaId: (data.arenaId as RegionId) || 'sunlight-island',
+    completedStages: Array.isArray(data.completedStages)
+      ? data.completedStages.map(String)
+      : undefined,
+    startedAt: String(data.completedAt || new Date().toISOString()),
+    completedAt: String(data.completedAt || new Date().toISOString()),
+    durationSeconds: Number(data.durationSeconds || 0),
+    settings: {
+      questionCount: 10,
+      difficulty: 'progressive',
+      topics: ['Evaporasi', 'Kondensasi', 'Presipitasi', 'Pengumpulan', 'Transpirasi'],
+      challengeTypes: ['quick-quiz'],
+      timeLimitSeconds: 20,
+      arenaMode: 'random',
+      shuffleQuestions: true,
+      duelSimultaneous: true,
+      squadTeam1Name: names[0] || 'TEAM AQUA',
+      squadTeam2Name: names[1] || 'TEAM OCEAN',
+      squadMemberCount: 4,
+      enableTieBreaker: true,
+      saveToLeaderboard: true,
+      classId: data.classId ? String(data.classId) : undefined,
+    },
+    participants,
+    answers: [],
+    winnerName: data.winnerName ? String(data.winnerName) : undefined,
+    isDraw: Boolean(data.isDraw),
+    masteredTopics: Array.isArray(data.masteredTopics)
+      ? (data.masteredTopics as WaterCycleTopic[])
+      : [],
+    reviewTopics: Array.isArray(data.reviewTopics)
+      ? (data.reviewTopics as WaterCycleTopic[])
+      : [],
+    storageMode: 'rtdb',
+    syncedToRealtimeDb: true,
+  };
+}
+
+export function subscribeRealtimeLeaderboardData(
+  onData: (payload: {
+    entries: LeaderboardEntry[];
+    sessions: GameSessionRecord[];
+  }) => void,
   onError?: (errType: 'permission-denied' | 'error', message: string) => void,
 ) {
-  const lbRef = ref(rtdb, 'leaderboard_entries');
+  const lbRootRef = ref(rtdb, 'leaderboard');
   return onValue(
-    lbRef,
+    lbRootRef,
     (snapshot) => {
-      const list: LeaderboardEntry[] = [];
+      const entries: LeaderboardEntry[] = [];
+      const sessions: GameSessionRecord[] = [];
+
       snapshot.forEach((uidSnap) => {
-        const ownerUid = uidSnap.key || undefined;
-        uidSnap.forEach((entrySnap) => {
-          const data = entrySnap.val();
-          if (!data || typeof data !== 'object') return;
-          list.push({
-            id: entrySnap.key || `${ownerUid}_${list.length}`,
-            sessionId: String(data.sessionId || entrySnap.key || ''),
-            playerUid: String(data.playerUid || ownerUid || ''),
-            mode: (data.mode as GameMode) || 'solo',
-            participantName: String(data.participantName || data.playerName || 'Peserta'),
-            avatar: sanitizeAvatar(data.avatar as GameAvatarId),
-            teamName: data.teamName ? String(data.teamName) : undefined,
-            opponentName: data.opponentName ? String(data.opponentName) : undefined,
-            opponentScore:
-              typeof data.opponentScore === 'number' ? Number(data.opponentScore) : undefined,
-            isDraw: Boolean(data.isDraw),
-            isWinner: Boolean(data.isWinner),
-            score: Number(data.score || 0),
-            accuracy: Number(data.accuracy || 0),
-            durationSeconds: Number(data.durationSeconds || 0),
-            correctCount: Number(data.correctCount || 0),
-            wrongCount: Number(data.wrongCount || 0),
-            completedStages: Array.isArray(data.completedStages)
-              ? data.completedStages.map(String)
-              : undefined,
-            classId: data.classId ? String(data.classId) : undefined,
-            className: data.className ? String(data.className) : undefined,
-            playedAt: String(data.playedAt || new Date().toISOString()),
-            storageMode: 'rtdb',
+        const ownerUid = uidSnap.key || '';
+
+        const entriesSnap = uidSnap.child('entries');
+        if (entriesSnap.exists()) {
+          entriesSnap.forEach((entrySnap) => {
+            const val = entrySnap.val();
+            if (!val || typeof val !== 'object') return;
+            entries.push(
+              parseEntryRecord(
+                entrySnap.key || `${ownerUid}_${entries.length}`,
+                ownerUid,
+                val as Record<string, unknown>,
+              ),
+            );
           });
+        }
+
+        const sessionsSnap = uidSnap.child('sessions');
+        if (sessionsSnap.exists()) {
+          sessionsSnap.forEach((sessSnap) => {
+            const val = sessSnap.val();
+            if (!val || typeof val !== 'object') return;
+            sessions.push(
+              parseSessionRecord(
+                sessSnap.key || `${ownerUid}_sess_${sessions.length}`,
+                ownerUid,
+                val as Record<string, unknown>,
+              ),
+            );
+          });
+        }
+
+        // Also parse any flat entry written directly under leaderboard/$uid/$itemId
+        uidSnap.forEach((childSnap) => {
+          const key = childSnap.key || '';
+          if (key === 'entries' || key === 'sessions') return;
+          const val = childSnap.val();
+          if (val && typeof val === 'object' && 'score' in val) {
+            entries.push(
+              parseEntryRecord(
+                key || `${ownerUid}_${entries.length}`,
+                ownerUid,
+                val as Record<string, unknown>,
+              ),
+            );
+          }
         });
       });
-      onData(list);
+
+      onData({ entries, sessions });
     },
     (error) => {
       const msg = error?.message || String(error);
       if (msg.toLowerCase().includes('permission_denied')) {
-        onError?.('permission-denied', msg);
+        onError?.(
+          'permission-denied',
+          'PERMISSION_DENIED saat membaca path /leaderboard. Pastikan Firebase Realtime Database Rules memiliki ".read": true pada node leaderboard.',
+        );
       } else {
-        onError?.('error', msg);
+        onError?.('error', `Gagal membaca path /leaderboard: ${msg}`);
       }
     },
   );
 }
 
-export function subscribeRealtimeGameSessions(
-  onData: (sessions: GameSessionRecord[]) => void,
-  onError?: (errType: 'permission-denied' | 'error', message: string) => void,
-) {
-  const sessRef = ref(rtdb, 'game_sessions');
-  return onValue(
-    sessRef,
-    (snapshot) => {
-      const list: GameSessionRecord[] = [];
-      snapshot.forEach((uidSnap) => {
-        const ownerUid = uidSnap.key || undefined;
-        uidSnap.forEach((sessSnap) => {
-          const data = sessSnap.val();
-          if (!data || typeof data !== 'object') return;
-          const names: string[] = Array.isArray(data.participantNames)
-            ? data.participantNames.map((n: unknown) => String(n))
-            : ['Peserta'];
-          const scores: number[] = Array.isArray(data.participantScores)
-            ? data.participantScores.map((s: unknown) => Number(s))
-            : [0];
-          const mode = (data.mode as GameMode) || 'solo';
-
-          const participants: GameParticipantResult[] = names.map((name: string, idx: number) => ({
-            participantId:
-              mode === 'solo' ? 'solo' : mode === 'duel' ? `p${idx + 1}` : `t${idx + 1}`,
-            name,
-            teamName: mode === 'squad' ? name : undefined,
-            avatar: idx === 0 ? 'aqua' : 'sunny',
-            score: scores[idx] ?? 0,
-            speedBonus: 0,
-            specialBonus: 0,
-            collaborationBonus: 0,
-            correctCount: 0,
-            wrongCount: 0,
-            totalAnswered: 0,
-            accuracy: 100,
-            totalTimeMs: Number(data.durationSeconds || 0) * 1000,
-          }));
-
-          list.push({
-            sessionId: String(data.sessionId || sessSnap.key || ''),
-            playerUid: String(data.playerUid || ownerUid || ''),
-            mode,
-            status: 'completed',
-            arenaId: (data.arenaId as RegionId) || 'sunlight-island',
-            completedStages: Array.isArray(data.completedStages)
-              ? data.completedStages.map(String)
-              : undefined,
-            startedAt: String(data.completedAt || new Date().toISOString()),
-            completedAt: String(data.completedAt || new Date().toISOString()),
-            durationSeconds: Number(data.durationSeconds || 0),
-            settings: {
-              questionCount: 10,
-              difficulty: 'progressive',
-              topics: ['Evaporasi', 'Kondensasi', 'Presipitasi', 'Pengumpulan', 'Transpirasi'],
-              challengeTypes: ['quick-quiz'],
-              timeLimitSeconds: 20,
-              arenaMode: 'random',
-              shuffleQuestions: true,
-              duelSimultaneous: true,
-              squadTeam1Name: names[0] || 'TEAM AQUA',
-              squadTeam2Name: names[1] || 'TEAM OCEAN',
-              squadMemberCount: 4,
-              enableTieBreaker: true,
-              saveToLeaderboard: true,
-              classId: data.classId ? String(data.classId) : undefined,
-            },
-            participants,
-            answers: [],
-            winnerName: data.winnerName ? String(data.winnerName) : undefined,
-            isDraw: Boolean(data.isDraw),
-            masteredTopics: Array.isArray(data.masteredTopics)
-              ? (data.masteredTopics as WaterCycleTopic[])
-              : [],
-            reviewTopics: Array.isArray(data.reviewTopics)
-              ? (data.reviewTopics as WaterCycleTopic[])
-              : [],
-            storageMode: 'rtdb',
-            syncedToRealtimeDb: true,
-          });
-        });
-      });
-      onData(list);
-    },
-    (error) => {
-      const msg = error?.message || String(error);
-      if (msg.toLowerCase().includes('permission_denied')) {
-        onError?.('permission-denied', msg);
-      } else {
-        onError?.('error', msg);
-      }
-    },
-  );
-}
 
 

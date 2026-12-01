@@ -164,10 +164,14 @@ export function LeaderboardPage() {
       }
     }
 
+    if (successCount > 0) {
+      setFirebaseStatus('ONLINE', null);
+    }
+
     setSyncingLocal(false);
     setSyncNotice(
       successCount > 0
-        ? `${successCount} hasil permainan berhasil dikirim ke Firebase Realtime Database.`
+        ? `${successCount} hasil permainan berhasil dikirim ke Firebase Realtime Database (/leaderboard/${currentPlayerUid || 'uid'}).`
         : lastError ||
             'Gagal mengirim ke Firebase Realtime Database. Pastikan koneksi internet aktif dan Rules/Anonymous Auth sudah siap.',
     );
