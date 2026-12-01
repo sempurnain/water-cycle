@@ -1,0 +1,31 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "leaderboard_entries": {
+      ".read": "auth != null",
+      ".indexOn": ["score", "mode", "playedAt"],
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "$entryId": {
+          ".validate": "newData.hasChildren(['playerUid', 'sessionId', 'mode', 'participantName', 'score', 'correctCount', 'wrongCount', 'accuracy', 'durationSeconds', 'playedAt']) && newData.child('playerUid').val() === $uid && newData.child('participantName').isString() && newData.child('participantName').val().length >= 1 && newData.child('participantName').val().length <= 80 && newData.child('score').isNumber() && newData.child('score').val() >= 0 && newData.child('score').val() <= 1000000 && newData.child('correctCount').isNumber() && newData.child('correctCount').val() >= 0 && newData.child('correctCount').val() <= 500 && newData.child('wrongCount').isNumber() && newData.child('wrongCount').val() >= 0 && newData.child('wrongCount').val() <= 500 && newData.child('accuracy').isNumber() && newData.child('accuracy').val() >= 0 && newData.child('accuracy').val() <= 100 && newData.child('durationSeconds').isNumber() && newData.child('durationSeconds').val() >= 0 && newData.child('durationSeconds').val() <= 86400 && newData.child('mode').val().matches(/^(solo|duel|squad)$/)"
+        }
+      }
+    },
+    "game_sessions": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "$sessionId": {
+          ".validate": "newData.hasChildren(['playerUid', 'sessionId', 'mode', 'durationSeconds', 'completedAt']) && newData.child('playerUid').val() === $uid && newData.child('durationSeconds').isNumber() && newData.child('durationSeconds').val() >= 0 && newData.child('durationSeconds').val() <= 86400 && newData.child('mode').val().matches(/^(solo|duel|squad)$/)"
+        }
+      }
+    },
+    "player_profiles": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
@@ -28,13 +28,15 @@ import { TeacherStudentsPage } from './pages/teacher/TeacherStudentsPage';
 import { TeacherSessionsPage } from './pages/teacher/TeacherSessionsPage';
 import { TeacherReportsPage } from './pages/teacher/TeacherReportsPage';
 import {
+  ensurePlayerAuth,
   fetchTeacherClasses,
   fetchTeacherSessions,
   fetchTeacherStudents,
-  subscribePublicGameSessions,
-  subscribePublicLeaderboard,
+  saveGameResultToRealtimeDatabase,
+  subscribeRealtimeConnection,
+  subscribeRealtimeGameSessions,
+  subscribeRealtimeLeaderboard,
   subscribeTeacherAuth,
-  testFirestoreConnection,
 } from './services/firebase';
 import { useAppStore } from './store/useAppStore';
 
@@ -47,37 +49,115 @@ function AppShell() {
     setSessions,
     setFirebaseLeaderboardEntries,
     setFirebaseGameSessions,
-    setFirebaseLeaderboardStatus,
+    setFirebaseStatus,
+    setCurrentPlayerUid,
+    setIsRtdbConnected,
+    markSessionSyncedToRealtimeDb,
+    firebaseLeaderboardStatus,
+    gameSessions,
+    classes,
   } = useAppStore();
 
+  const syncingIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
-    testFirestoreConnection();
-    setFirebaseLeaderboardStatus('connecting');
+    let mounted = true;
+    let unsubLeaderboard: (() => void) | null = null;
+    let unsubGameSessions: (() => void) | null = null;
 
-    const unsubLeaderboard = subscribePublicLeaderboard(
-      (entries) => {
-        setFirebaseLeaderboardEntries(entries);
-      },
-      (errType) => {
-        setFirebaseLeaderboardStatus(
-          errType === 'permission-denied' ? 'permission-error' : 'offline',
+    let rtdbConnectedLocal = false;
+    let hasLeaderboardSnap = false;
+    let initialResolved = false;
+    let authError: string | null = null;
+    let rtdbError: string | null = null;
+
+    const syncConnectionStatus = () => {
+      if (!mounted) return;
+      if (authError || rtdbError) {
+        setFirebaseStatus('ERROR', authError || rtdbError);
+      } else if (rtdbConnectedLocal && hasLeaderboardSnap) {
+        setFirebaseStatus('ONLINE', null);
+      } else if (!initialResolved) {
+        setFirebaseStatus('CONNECTING', null);
+      } else if (!rtdbConnectedLocal) {
+        setFirebaseStatus(
+          'OFFLINE',
+          'Perangkat sedang offline. Skor tetap aman dan akan tersinkron otomatis saat online.',
         );
-      },
-    );
+      } else {
+        setFirebaseStatus('CONNECTING', null);
+      }
+    };
 
-    const unsubGameSessions = subscribePublicGameSessions(
-      (sessionsList) => {
-        setFirebaseGameSessions(sessionsList);
-      },
-      (errType) => {
-        setFirebaseLeaderboardStatus(
-          errType === 'permission-denied' ? 'permission-error' : 'offline',
+    setFirebaseStatus('CONNECTING', null);
+
+    const startupGraceTimer = window.setTimeout(() => {
+      initialResolved = true;
+      syncConnectionStatus();
+    }, 4000);
+
+    const unsubConn = subscribeRealtimeConnection((connected) => {
+      rtdbConnectedLocal = connected;
+      setIsRtdbConnected(connected);
+      if (connected) {
+        initialResolved = true;
+      }
+      syncConnectionStatus();
+    });
+
+    ensurePlayerAuth()
+      .then((user) => {
+        if (!mounted) return;
+        setCurrentPlayerUid(user.uid);
+        authError = null;
+
+        unsubLeaderboard = subscribeRealtimeLeaderboard(
+          (entries) => {
+            hasLeaderboardSnap = true;
+            initialResolved = true;
+            rtdbError = null;
+            setFirebaseLeaderboardEntries(entries);
+            syncConnectionStatus();
+          },
+          (errType, msg) => {
+            initialResolved = true;
+            rtdbError =
+              errType === 'permission-denied'
+                ? 'Akses Firebase Realtime Database ditolak Rules. Pastikan Rules mengizinkan baca/tulis untuk pengguna terautentikasi.'
+                : `Gagal memuat Realtime Database: ${msg}`;
+            syncConnectionStatus();
+          },
         );
-      },
-    );
 
-    const unsub = subscribeTeacherAuth(async (user) => {
+        unsubGameSessions = subscribeRealtimeGameSessions(
+          (sessionsList) => {
+            setFirebaseGameSessions(sessionsList);
+          },
+          (errType, msg) => {
+            if (!rtdbError) {
+              rtdbError =
+                errType === 'permission-denied'
+                  ? 'Akses game_sessions di Realtime Database ditolak Rules.'
+                  : msg;
+              syncConnectionStatus();
+            }
+          },
+        );
+      })
+      .catch((err) => {
+        initialResolved = true;
+        const msg = err instanceof Error ? err.message : String(err);
+        authError =
+          msg.includes('operation-not-allowed') || msg.includes('admin-restricted')
+            ? 'Anonymous Authentication belum diaktifkan di Firebase Console (Authentication → Sign-in method → Anonymous).'
+            : `Autentikasi pemain gagal: ${msg}`;
+        syncConnectionStatus();
+      });
+
+    const unsubTeacher = subscribeTeacherAuth(async (user) => {
+      if (!mounted) return;
       if (user && user.emailVerified) {
+        setCurrentPlayerUid(user.uid);
         setTeacherAuth(
           {
             uid: user.uid,
@@ -89,23 +169,38 @@ function AppShell() {
           false,
         );
         try {
-          const [classes, students, sessions] = await Promise.all([
+          const [teacherClasses, teacherStudents, teacherSessions] = await Promise.all([
             fetchTeacherClasses(user.uid),
             fetchTeacherStudents(user.uid),
             fetchTeacherSessions(user.uid),
           ]);
-          setClasses(classes);
-          setStudents(students);
-          setSessions(sessions);
+          if (mounted) {
+            setClasses(teacherClasses);
+            setStudents(teacherStudents);
+            setSessions(teacherSessions);
+          }
         } catch {
           // Handled safely via ErrorBoundary or fallback
         }
+      } else if (user === null) {
+        setTeacherAuth(null, false);
+        ensurePlayerAuth()
+          .then((anonUser) => {
+            if (mounted) setCurrentPlayerUid(anonUser.uid);
+          })
+          .catch(() => {});
+      } else {
+        setCurrentPlayerUid(user.uid);
       }
     });
+
     return () => {
-      unsubLeaderboard();
-      unsubGameSessions();
-      unsub();
+      mounted = false;
+      window.clearTimeout(startupGraceTimer);
+      unsubConn();
+      unsubLeaderboard?.();
+      unsubGameSessions?.();
+      unsubTeacher();
     };
   }, [
     setTeacherAuth,
@@ -114,7 +209,48 @@ function AppShell() {
     setSessions,
     setFirebaseLeaderboardEntries,
     setFirebaseGameSessions,
-    setFirebaseLeaderboardStatus,
+    setFirebaseStatus,
+    setCurrentPlayerUid,
+    setIsRtdbConnected,
+  ]);
+
+  // Automatic retry queue for unsynced local sessions when RTDB is ONLINE
+  useEffect(() => {
+    if (firebaseLeaderboardStatus !== 'ONLINE') return;
+    const unsynced = gameSessions.filter(
+      (s) => s.status === 'completed' && !s.syncedToRealtimeDb && !syncingIdsRef.current.has(s.sessionId),
+    );
+    if (unsynced.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      for (const sess of unsynced) {
+        if (cancelled) break;
+        syncingIdsRef.current.add(sess.sessionId);
+        try {
+          const cls = classes.find((c) => c.id === sess.settings.classId);
+          const res = await saveGameResultToRealtimeDatabase(sess, cls?.name);
+          if (res.synced) {
+            markSessionSyncedToRealtimeDb(sess.sessionId, res.uid);
+          } else if (res.reason === 'permission-denied' || res.reason === 'auth-error') {
+            setFirebaseStatus('ERROR', res.errorMessage || null);
+            break;
+          }
+        } finally {
+          syncingIdsRef.current.delete(sess.sessionId);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    firebaseLeaderboardStatus,
+    gameSessions,
+    classes,
+    markSessionSyncedToRealtimeDb,
+    setFirebaseStatus,
   ]);
 
   useEffect(() => {

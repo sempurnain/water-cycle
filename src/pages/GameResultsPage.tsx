@@ -14,11 +14,13 @@ import {
   ChevronDown,
   ChevronUp,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { AvatarBadge, AvatarSvg } from '../components/adventure/AvatarBadge';
 import { formatDurationCompact } from '../engine/questionEngine';
 import { ARENA_CONFIGS } from '../data/gameQuestionBank';
+import { saveGameResultToRealtimeDatabase } from '../services/firebase';
 
 const CONFETTI_PIECES = [
   { left: '8%', color: '#F4C85A', delay: '0s' },
@@ -34,18 +36,49 @@ const CONFETTI_PIECES = [
 
 export function GameResultsPage() {
   const { sessionId } = useParams();
-  const { gameSessions, resultsHistory } = useAppStore();
+  const {
+    gameSessions,
+    firebaseGameSessions,
+    resultsHistory,
+    classes,
+    markSessionSyncedToRealtimeDb,
+    setFirebaseStatus,
+  } = useAppStore();
   const [showReview, setShowReview] = useState(false);
+  const [retryingSync, setRetryingSync] = useState(false);
+  const [retryFeedback, setRetryFeedback] = useState<string | null>(null);
 
   const adventureSession = useMemo(
-    () => gameSessions.find((s) => s.sessionId === sessionId),
-    [gameSessions, sessionId],
+    () =>
+      gameSessions.find((s) => s.sessionId === sessionId) ||
+      firebaseGameSessions.find((s) => s.sessionId === sessionId),
+    [gameSessions, firebaseGameSessions, sessionId],
   );
 
   const legacyRecord = useMemo(
     () => resultsHistory.find((r) => r.id === sessionId) || (!adventureSession ? resultsHistory[0] : undefined),
     [resultsHistory, sessionId, adventureSession],
   );
+
+  const handleManualRetry = async () => {
+    if (!adventureSession || retryingSync) return;
+    setRetryingSync(true);
+    setRetryFeedback(null);
+    const cls = classes.find((c) => c.id === adventureSession.settings.classId);
+    const res = await saveGameResultToRealtimeDatabase(adventureSession, cls?.name);
+    setRetryingSync(false);
+    if (res.synced) {
+      markSessionSyncedToRealtimeDb(adventureSession.sessionId, res.uid);
+      setRetryFeedback('Berhasil dikirim ke Firebase Realtime Database!');
+    } else {
+      if (res.reason === 'permission-denied' || res.reason === 'auth-error') {
+        setFirebaseStatus('ERROR', res.errorMessage || null);
+      }
+      setRetryFeedback(
+        res.errorMessage || 'Belum berhasil mengirim. Periksa koneksi internet dan coba lagi.',
+      );
+    }
+  };
 
   const showAdventureView = Boolean(adventureSession && (!legacyRecord || adventureSession.answers.length > 0));
 
@@ -239,22 +272,41 @@ export function GameResultsPage() {
                   </p>
                 </div>
               </div>
+              {adventureSession.completedStages && adventureSession.completedStages.length > 0 && (
+                <div className="bg-white p-3.5 rounded-xl border border-[#24394D]/10 text-xs">
+                  <span className="font-extrabold text-[#1677B8]">Tahapan yang Diselesaikan: </span>
+                  <span className="font-semibold text-[#24394D]">
+                    {adventureSession.completedStages.join(' · ')}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Storage transparency */}
-            <div className="text-center text-xs font-semibold text-[#24394D]/75">
-              {adventureSession.syncedToFirestore ? (
-                <span>
-                  Hasil sesi tersimpan &amp; tersinkron real-time ke Firebase Firestore (Solo / Duo / Group).
+            <div className="text-center text-xs font-semibold text-[#24394D]/75 space-y-2">
+              {adventureSession.syncedToRealtimeDb || adventureSession.storageMode === 'rtdb' ? (
+                <span className="inline-flex items-center gap-1.5 text-[#3B7334] font-bold">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Tersimpan &amp; tersinkron online ke Firebase Realtime Database (Lintas Perangkat).
                 </span>
               ) : (
-                <span>
-                  Hasil sesi tersimpan di Leaderboard lokal browser.{' '}
-                  <Link to="/teacher/login" className="text-[#1677B8] underline font-bold">
-                    Login Portal Guru
-                  </Link>{' '}
-                  untuk menyinkronkan ke Firebase lintas perangkat.
-                </span>
+                <div className="flex flex-col items-center gap-2">
+                  <span>
+                    Tersimpan sementara di perangkat ini — menunggu sinkronisasi online ke Firebase Realtime Database.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={retryingSync}
+                    onClick={handleManualRetry}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E3F4FC] border border-[#70C8E8] text-[#1677B8] font-bold text-xs hover:bg-[#d2ecfa] cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${retryingSync ? 'animate-spin' : ''}`} />
+                    <span>{retryingSync ? 'Mengirim...' : 'Kirim ke Leaderboard Online'}</span>
+                  </button>
+                  {retryFeedback && (
+                    <span className="text-[#1677B8] font-bold">{retryFeedback}</span>
+                  )}
+                </div>
               )}
             </div>
 
@@ -469,17 +521,32 @@ export function GameResultsPage() {
             </div>
           )}
 
-          <div className="text-center text-xs font-semibold text-[#24394D]/75">
-            {adventureSession?.syncedToFirestore ? (
-              <span>Hasil permainan tersimpan di Leaderboard &amp; tersinkron ke Firebase Firestore.</span>
-            ) : (
-              <span>
-                Hasil permainan tersimpan di Leaderboard lokal browser.{' '}
-                <Link to="/teacher/login" className="text-[#1677B8] underline font-bold">
-                  Login Portal Guru
-                </Link>{' '}
-                untuk menyimpan ke Firebase Firestore.
+          <div className="text-center text-xs font-semibold text-[#24394D]/75 space-y-2">
+            {adventureSession?.syncedToRealtimeDb || adventureSession?.storageMode === 'rtdb' ? (
+              <span className="inline-flex items-center gap-1.5 text-[#3B7334] font-bold">
+                <CheckCircle2 className="w-4 h-4" />
+                Hasil permainan tersimpan di Leaderboard &amp; tersinkron online ke Firebase Realtime Database.
               </span>
+            ) : (
+              <div className="flex flex-col items-center gap-2">
+                <span>
+                  Tersimpan sementara di perangkat ini — menunggu sinkronisasi online ke Firebase Realtime Database.
+                </span>
+                {adventureSession && (
+                  <button
+                    type="button"
+                    disabled={retryingSync}
+                    onClick={handleManualRetry}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E3F4FC] border border-[#70C8E8] text-[#1677B8] font-bold text-xs hover:bg-[#d2ecfa] cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${retryingSync ? 'animate-spin' : ''}`} />
+                    <span>{retryingSync ? 'Mengirim...' : 'Kirim ke Leaderboard Online'}</span>
+                  </button>
+                )}
+                {retryFeedback && (
+                  <span className="text-[#1677B8] font-bold">{retryFeedback}</span>
+                )}
+              </div>
             )}
           </div>
 

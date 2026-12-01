@@ -3,6 +3,7 @@
   "appId": "1:675158292912:web:ef42505f40ddd942aa7e75",
   "apiKey": "AIzaSyDA1ZSYPgCqFirOkQlOPoF6gk6RrNIxsR8",
   "authDomain": "water-cycle-9a097.firebaseapp.com",
+  "databaseURL": "https://water-cycle-9a097-default-rtdb.firebaseio.com",
   "firestoreDatabaseId": "",
   "storageBucket": "water-cycle-9a097.firebasestorage.app",
   "messagingSenderId": "675158292912",

@@ -23,7 +23,7 @@ import { BuildGame } from '../features/games/BuildGame';
 import { SaveAquaGame } from '../features/games/SaveAquaGame';
 import { GameMode, GameResultRecord } from '../types';
 import { audioService } from '../services/audioService';
-import { saveGameSessionAndLeaderboardToFirestore } from '../services/firebase';
+import { saveGameResultToRealtimeDatabase } from '../services/firebase';
 
 interface SmartboardQuestion {
   prompt: string;
@@ -77,23 +77,31 @@ export function ClassroomModePage() {
     isMuted,
     toggleMute,
     updateSessionStatus,
-    teacher,
     classes,
-    markSessionSyncedToFirestore,
+    markSessionSyncedToRealtimeDb,
+    setFirebaseStatus,
   } = useAppStore();
 
   const handleClassroomGameFinish = async (res: GameResultRecord) => {
-    if (teacher && !teacher.isDemo) {
-      const latestSession = useAppStore
-        .getState()
-        .gameSessions.find((s) => s.sessionId === res.id);
-      if (latestSession) {
-        const cls = classes.find((c) => c.id === latestSession.settings.classId);
-        const synced = await saveGameSessionAndLeaderboardToFirestore(latestSession, cls?.name);
-        if (synced.synced) {
-          markSessionSyncedToFirestore(latestSession.sessionId);
-        }
-      }
+    const latestSession = useAppStore
+      .getState()
+      .gameSessions.find((s) => s.sessionId === res.id);
+    if (latestSession) {
+      const cls = classes.find((c) => c.id === latestSession.settings.classId);
+      const syncPromise = saveGameResultToRealtimeDatabase(latestSession, cls?.name).then(
+        (synced) => {
+          if (synced.synced) {
+            markSessionSyncedToRealtimeDb(latestSession.sessionId, synced.uid);
+          } else if (synced.reason === 'permission-denied' || synced.reason === 'auth-error') {
+            setFirebaseStatus('ERROR', synced.errorMessage || null);
+          }
+          return synced;
+        },
+      );
+      await Promise.race([
+        syncPromise,
+        new Promise((resolve) => window.setTimeout(resolve, 900)),
+      ]);
     }
     navigate(`/results/${res.id}`);
   };

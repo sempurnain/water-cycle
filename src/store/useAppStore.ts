@@ -6,6 +6,7 @@ import {
   DuelPlayer,
   EvaluationAttempt,
   EvaluationQuestion,
+  FirebaseRealtimeStatus,
   GameAvatarId,
   GameMode,
   GameParticipantResult,
@@ -221,13 +222,16 @@ interface AppState {
   leaderboardEntries: LeaderboardEntry[];
   firebaseLeaderboardEntries: LeaderboardEntry[];
   firebaseGameSessions: GameSessionRecord[];
-  firebaseLeaderboardStatus: 'idle' | 'connecting' | 'connected' | 'permission-error' | 'offline';
+  firebaseLeaderboardStatus: FirebaseRealtimeStatus;
+  firebaseStatusDetail: string | null;
+  currentPlayerUid: string | null;
+  isRtdbConnected: boolean;
   setFirebaseLeaderboardEntries: (entries: LeaderboardEntry[]) => void;
   setFirebaseGameSessions: (sessions: GameSessionRecord[]) => void;
-  setFirebaseLeaderboardStatus: (
-    status: 'idle' | 'connecting' | 'connected' | 'permission-error' | 'offline',
-  ) => void;
-  markSessionSyncedToFirestore: (sessionId: string) => void;
+  setFirebaseStatus: (status: FirebaseRealtimeStatus, detail?: string | null) => void;
+  setCurrentPlayerUid: (uid: string | null) => void;
+  setIsRtdbConnected: (connected: boolean) => void;
+  markSessionSyncedToRealtimeDb: (sessionId: string, playerUid?: string) => void;
   saveCompletedGameSession: (session: GameSessionRecord) => void;
   clearDemoLeaderboard: () => void;
 }
@@ -531,11 +535,15 @@ export const useAppStore = create<AppState>()(
             participants.length > 0 &&
             !state.gameSessions.some((s) => s.sessionId === record.id)
           ) {
+            const playerUid = state.currentPlayerUid || undefined;
+            const completedStages = [record.gameTitle];
             const classicSession: GameSessionRecord = {
               sessionId: record.id,
+              playerUid,
               mode: record.mode,
               status: 'completed',
               arenaId: 'sunlight-island',
+              completedStages,
               startedAt: record.playedAt,
               completedAt: record.playedAt,
               durationSeconds: 60,
@@ -547,7 +555,7 @@ export const useAppStore = create<AppState>()(
               masteredTopics: [],
               reviewTopics: [],
               storageMode: 'demo-local',
-              syncedToFirestore: false,
+              syncedToRealtimeDb: false,
             };
             nextSessions = [classicSession, ...state.gameSessions].slice(0, 60);
 
@@ -559,6 +567,7 @@ export const useAppStore = create<AppState>()(
                 entries.push({
                   id: `lb_${record.id}_solo`,
                   sessionId: record.id,
+                  playerUid,
                   mode: 'solo',
                   participantName: p.name,
                   avatar: p.avatar,
@@ -567,6 +576,7 @@ export const useAppStore = create<AppState>()(
                   durationSeconds: 60,
                   correctCount: p.correctCount,
                   wrongCount: p.wrongCount,
+                  completedStages,
                   isWinner: true,
                   classId: state.gameSettings.classId,
                   className: classObj?.name,
@@ -579,6 +589,7 @@ export const useAppStore = create<AppState>()(
                   {
                     id: `lb_${record.id}_p1`,
                     sessionId: record.id,
+                    playerUid,
                     mode: 'duel',
                     participantName: p1.name,
                     avatar: p1.avatar,
@@ -591,6 +602,7 @@ export const useAppStore = create<AppState>()(
                     durationSeconds: 60,
                     correctCount: p1.correctCount,
                     wrongCount: p1.wrongCount,
+                    completedStages,
                     classId: state.gameSettings.classId,
                     className: classObj?.name,
                     playedAt: record.playedAt,
@@ -599,6 +611,7 @@ export const useAppStore = create<AppState>()(
                   {
                     id: `lb_${record.id}_p2`,
                     sessionId: record.id,
+                    playerUid,
                     mode: 'duel',
                     participantName: p2.name,
                     avatar: p2.avatar,
@@ -611,6 +624,7 @@ export const useAppStore = create<AppState>()(
                     durationSeconds: 60,
                     correctCount: p2.correctCount,
                     wrongCount: p2.wrongCount,
+                    completedStages,
                     classId: state.gameSettings.classId,
                     className: classObj?.name,
                     playedAt: record.playedAt,
@@ -622,6 +636,7 @@ export const useAppStore = create<AppState>()(
                 entries.push({
                   id: `lb_${record.id}_t1`,
                   sessionId: record.id,
+                  playerUid,
                   mode: 'squad',
                   participantName: t1.teamName || t1.name,
                   teamName: t1.teamName || t1.name,
@@ -633,6 +648,7 @@ export const useAppStore = create<AppState>()(
                   durationSeconds: 60,
                   correctCount: t1.correctCount,
                   wrongCount: t1.wrongCount,
+                  completedStages,
                   classId: state.gameSettings.classId,
                   className: classObj?.name,
                   playedAt: record.playedAt,
@@ -750,22 +766,38 @@ export const useAppStore = create<AppState>()(
       leaderboardEntries: [],
       firebaseLeaderboardEntries: [],
       firebaseGameSessions: [],
-      firebaseLeaderboardStatus: 'idle',
+      firebaseLeaderboardStatus: 'CONNECTING',
+      firebaseStatusDetail: null,
+      currentPlayerUid: null,
+      isRtdbConnected: false,
       setFirebaseLeaderboardEntries: (entries) =>
-        set({ firebaseLeaderboardEntries: entries, firebaseLeaderboardStatus: 'connected' }),
+        set({ firebaseLeaderboardEntries: entries }),
       setFirebaseGameSessions: (sessions) =>
         set({ firebaseGameSessions: sessions }),
-      setFirebaseLeaderboardStatus: (status) =>
-        set({ firebaseLeaderboardStatus: status }),
-      markSessionSyncedToFirestore: (sessionId) =>
+      setFirebaseStatus: (status, detail = null) =>
+        set({ firebaseLeaderboardStatus: status, firebaseStatusDetail: detail }),
+      setCurrentPlayerUid: (uid) => set({ currentPlayerUid: uid }),
+      setIsRtdbConnected: (connected) => set({ isRtdbConnected: connected }),
+      markSessionSyncedToRealtimeDb: (sessionId, playerUid) =>
         set((state) => ({
           gameSessions: state.gameSessions.map((s) =>
             s.sessionId === sessionId
-              ? { ...s, syncedToFirestore: true, storageMode: 'firestore' }
+              ? {
+                  ...s,
+                  syncedToRealtimeDb: true,
+                  storageMode: 'rtdb',
+                  ...(playerUid ? { playerUid } : {}),
+                }
               : s,
           ),
           leaderboardEntries: state.leaderboardEntries.map((e) =>
-            e.sessionId === sessionId ? { ...e, storageMode: 'firestore' } : e,
+            e.sessionId === sessionId
+              ? {
+                  ...e,
+                  storageMode: 'rtdb',
+                  ...(playerUid ? { playerUid } : {}),
+                }
+              : e,
           ),
         })),
       saveCompletedGameSession: (session) =>
@@ -776,7 +808,14 @@ export const useAppStore = create<AppState>()(
             return state;
           }
 
-          const nextSessions = [session, ...state.gameSessions].slice(0, 60);
+          const resolvedUid = session.playerUid || state.currentPlayerUid || undefined;
+          const normalizedSession: GameSessionRecord = {
+            ...session,
+            playerUid: resolvedUid,
+            syncedToRealtimeDb: session.syncedToRealtimeDb ?? false,
+          };
+
+          const nextSessions = [normalizedSession, ...state.gameSessions].slice(0, 60);
 
           let nextLeaderboard = [...state.leaderboardEntries];
           const classObj = state.classes.find((c) => c.id === session.settings.classId);
@@ -788,6 +827,7 @@ export const useAppStore = create<AppState>()(
               newEntries.push({
                 id: `lb_${session.sessionId}_${p.participantId}`,
                 sessionId: session.sessionId,
+                playerUid: resolvedUid,
                 mode: 'solo',
                 participantName: p.name,
                 avatar: p.avatar,
@@ -796,6 +836,7 @@ export const useAppStore = create<AppState>()(
                 durationSeconds: session.durationSeconds,
                 correctCount: p.correctCount,
                 wrongCount: p.wrongCount,
+                completedStages: session.completedStages,
                 isWinner: true,
                 classId: session.settings.classId,
                 className: classObj?.name,
@@ -809,6 +850,7 @@ export const useAppStore = create<AppState>()(
               newEntries.push({
                 id: `lb_${session.sessionId}_p1`,
                 sessionId: session.sessionId,
+                playerUid: resolvedUid,
                 mode: 'duel',
                 participantName: p1.name,
                 avatar: p1.avatar,
@@ -821,6 +863,7 @@ export const useAppStore = create<AppState>()(
                 durationSeconds: session.durationSeconds,
                 correctCount: p1.correctCount,
                 wrongCount: p1.wrongCount,
+                completedStages: session.completedStages,
                 classId: session.settings.classId,
                 className: classObj?.name,
                 playedAt: session.completedAt,
@@ -829,6 +872,7 @@ export const useAppStore = create<AppState>()(
               newEntries.push({
                 id: `lb_${session.sessionId}_p2`,
                 sessionId: session.sessionId,
+                playerUid: resolvedUid,
                 mode: 'duel',
                 participantName: p2.name,
                 avatar: p2.avatar,
@@ -841,6 +885,7 @@ export const useAppStore = create<AppState>()(
                 durationSeconds: session.durationSeconds,
                 correctCount: p2.correctCount,
                 wrongCount: p2.wrongCount,
+                completedStages: session.completedStages,
                 classId: session.settings.classId,
                 className: classObj?.name,
                 playedAt: session.completedAt,
@@ -851,6 +896,7 @@ export const useAppStore = create<AppState>()(
               newEntries.push({
                 id: `lb_${session.sessionId}_t1`,
                 sessionId: session.sessionId,
+                playerUid: resolvedUid,
                 mode: 'squad',
                 participantName: t1.teamName || t1.name,
                 teamName: t1.teamName || t1.name,
@@ -864,6 +910,7 @@ export const useAppStore = create<AppState>()(
                 durationSeconds: session.durationSeconds,
                 correctCount: t1.correctCount,
                 wrongCount: t1.wrongCount,
+                completedStages: session.completedStages,
                 classId: session.settings.classId,
                 className: classObj?.name,
                 playedAt: session.completedAt,
@@ -872,6 +919,7 @@ export const useAppStore = create<AppState>()(
               newEntries.push({
                 id: `lb_${session.sessionId}_t2`,
                 sessionId: session.sessionId,
+                playerUid: resolvedUid,
                 mode: 'squad',
                 participantName: t2.teamName || t2.name,
                 teamName: t2.teamName || t2.name,
@@ -885,6 +933,7 @@ export const useAppStore = create<AppState>()(
                 durationSeconds: session.durationSeconds,
                 correctCount: t2.correctCount,
                 wrongCount: t2.wrongCount,
+                completedStages: session.completedStages,
                 classId: session.settings.classId,
                 className: classObj?.name,
                 playedAt: session.completedAt,
@@ -895,6 +944,7 @@ export const useAppStore = create<AppState>()(
               newEntries.push({
                 id: `lb_${session.sessionId}_t1`,
                 sessionId: session.sessionId,
+                playerUid: resolvedUid,
                 mode: 'squad',
                 participantName: t1.teamName || t1.name,
                 teamName: t1.teamName || t1.name,
@@ -906,6 +956,7 @@ export const useAppStore = create<AppState>()(
                 durationSeconds: session.durationSeconds,
                 correctCount: t1.correctCount,
                 wrongCount: t1.wrongCount,
+                completedStages: session.completedStages,
                 classId: session.settings.classId,
                 className: classObj?.name,
                 playedAt: session.completedAt,

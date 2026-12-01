@@ -9,7 +9,7 @@ import { SaveAquaGame } from '../features/games/SaveAquaGame';
 import { useAppStore } from '../store/useAppStore';
 import { GameResultRecord } from '../types';
 import { audioService } from '../services/audioService';
-import { saveGameSessionAndLeaderboardToFirestore } from '../services/firebase';
+import { saveGameResultToRealtimeDatabase } from '../services/firebase';
 
 type MiniGameKey = 'arrange' | 'match' | 'build' | 'save-aqua';
 
@@ -47,21 +47,30 @@ const GAMES_META: {
 
 export function MiniGamesPage() {
   const navigate = useNavigate();
-  const { completedGames, teacher, classes, markSessionSyncedToFirestore } = useAppStore();
+  const { completedGames, classes, markSessionSyncedToRealtimeDb, setFirebaseStatus } =
+    useAppStore();
   const [activeGame, setActiveGame] = useState<MiniGameKey>('arrange');
 
   const handleFinish = async (record: GameResultRecord) => {
-    if (teacher && !teacher.isDemo) {
-      const latestSession = useAppStore
-        .getState()
-        .gameSessions.find((s) => s.sessionId === record.id);
-      if (latestSession) {
-        const cls = classes.find((c) => c.id === latestSession.settings.classId);
-        const res = await saveGameSessionAndLeaderboardToFirestore(latestSession, cls?.name);
-        if (res.synced) {
-          markSessionSyncedToFirestore(latestSession.sessionId);
-        }
-      }
+    const latestSession = useAppStore
+      .getState()
+      .gameSessions.find((s) => s.sessionId === record.id);
+    if (latestSession) {
+      const cls = classes.find((c) => c.id === latestSession.settings.classId);
+      const syncPromise = saveGameResultToRealtimeDatabase(latestSession, cls?.name).then(
+        (res) => {
+          if (res.synced) {
+            markSessionSyncedToRealtimeDb(latestSession.sessionId, res.uid);
+          } else if (res.reason === 'permission-denied' || res.reason === 'auth-error') {
+            setFirebaseStatus('ERROR', res.errorMessage || null);
+          }
+          return res;
+        },
+      );
+      await Promise.race([
+        syncPromise,
+        new Promise((resolve) => window.setTimeout(resolve, 900)),
+      ]);
     }
     navigate(`/results/${record.id}`);
   };

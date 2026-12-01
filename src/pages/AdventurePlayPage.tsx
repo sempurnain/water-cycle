@@ -40,7 +40,7 @@ import {
 } from '../types';
 import { audioService } from '../services/audioService';
 import {
-  saveGameSessionAndLeaderboardToFirestore,
+  saveGameResultToRealtimeDatabase,
   syncCompletedGameAttemptToFirestore,
 } from '../services/firebase';
 
@@ -58,7 +58,9 @@ export function AdventurePlayPage() {
     recentQuestionIds,
     addRecentQuestionIds,
     saveCompletedGameSession,
-    markSessionSyncedToFirestore,
+    markSessionSyncedToRealtimeDb,
+    setFirebaseStatus,
+    currentPlayerUid,
     teacher,
     classes,
   } = useAppStore();
@@ -483,11 +485,20 @@ export function AdventurePlayPage() {
         else isDraw = true;
       }
 
+      const completedStages = Array.from(
+        new Set([
+          ...finalAnswers.map((a) => String(a.category)),
+          arenaMeta.name,
+        ]),
+      ).slice(0, 10);
+
       const record: GameSessionRecord = {
         sessionId: sessionIdRef.current,
+        playerUid: currentPlayerUid || undefined,
         mode: activeMode,
         status: 'completed',
         arenaId,
+        completedStages,
         startedAt: startedAtRef.current,
         completedAt,
         durationSeconds,
@@ -499,37 +510,50 @@ export function AdventurePlayPage() {
         masteredTopics,
         reviewTopics,
         storageMode: 'demo-local',
-        syncedToFirestore: false,
+        syncedToRealtimeDb: false,
         adjustmentNotice,
       };
 
       saveCompletedGameSession(record);
 
       const selectedClassObj = classes.find((c) => c.id === usedClassId);
-      if (teacher && !teacher.isDemo) {
-        const lbSync = await saveGameSessionAndLeaderboardToFirestore(
-          record,
-          selectedClassObj?.name,
-        );
-        if (lbSync.synced) {
-          markSessionSyncedToFirestore(record.sessionId);
-        }
 
-        if (canSyncFirestore && usedClassId) {
-          const lead = participants[0];
-          if (lead && selectedClassObj) {
-            await syncCompletedGameAttemptToFirestore({
-              attemptId: `att_${sessionIdRef.current}`,
-              teacherId: teacher.uid,
-              classId: usedClassId,
-              studentId: lead.name.toLowerCase().replace(/[^a-z0-9]/g, '_') || 'player',
-              title: `${activeMode.toUpperCase()} · ${arenaMeta.name}`,
-              score: lead.score,
-              maxScore: Math.max(100, totalRounds * 150),
-              correctCount: lead.correctCount,
-              wrongCount: lead.wrongCount,
-            });
-          }
+      // Sync to Firebase Realtime Database for ALL players (Anonymous Auth + Teacher)
+      const rtdbSyncPromise = saveGameResultToRealtimeDatabase(
+        record,
+        selectedClassObj?.name,
+      ).then((rtdbRes) => {
+        if (rtdbRes.synced) {
+          markSessionSyncedToRealtimeDb(record.sessionId, rtdbRes.uid);
+        } else if (
+          rtdbRes.reason === 'permission-denied' ||
+          rtdbRes.reason === 'auth-error'
+        ) {
+          setFirebaseStatus('ERROR', rtdbRes.errorMessage || null);
+        }
+        return rtdbRes;
+      });
+
+      // Wait briefly for instant online sync without blocking offline navigation
+      await Promise.race([
+        rtdbSyncPromise,
+        new Promise((resolve) => window.setTimeout(resolve, 900)),
+      ]);
+
+      if (teacher && !teacher.isDemo && canSyncFirestore && usedClassId) {
+        const lead = participants[0];
+        if (lead && selectedClassObj) {
+          void syncCompletedGameAttemptToFirestore({
+            attemptId: `att_${sessionIdRef.current}`,
+            teacherId: teacher.uid,
+            classId: usedClassId,
+            studentId: lead.name.toLowerCase().replace(/[^a-z0-9]/g, '_') || 'player',
+            title: `${activeMode.toUpperCase()} · ${arenaMeta.name}`,
+            score: lead.score,
+            maxScore: Math.max(100, totalRounds * 150),
+            correctCount: lead.correctCount,
+            wrongCount: lead.wrongCount,
+          });
         }
       }
 
@@ -542,10 +566,11 @@ export function AdventurePlayPage() {
       arenaId,
       arenaMeta.name,
       classes,
+      currentPlayerUid,
       duelAvatars,
       duelPlayers,
       gameSettings,
-      markSessionSyncedToFirestore,
+      markSessionSyncedToRealtimeDb,
       navigate,
       p1Correct,
       p1Score,
@@ -554,6 +579,7 @@ export function AdventurePlayPage() {
       p2Score,
       p2Wrong,
       saveCompletedGameSession,
+      setFirebaseStatus,
       soloAvatar,
       soloCorrect,
       soloPlayer.nickname,

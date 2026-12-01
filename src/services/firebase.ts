@@ -3,6 +3,7 @@ import { getAnalytics, isSupported } from 'firebase/analytics';
 import {
   getAuth,
   GoogleAuthProvider,
+  signInAnonymously,
   signInWithPopup,
   signInWithEmailAndPassword,
   sendEmailVerification,
@@ -10,6 +11,13 @@ import {
   onAuthStateChanged,
   User,
 } from 'firebase/auth';
+import {
+  getDatabase,
+  ref,
+  onValue,
+  update,
+  serverTimestamp as rtdbServerTimestamp,
+} from 'firebase/database';
 import {
   getFirestore,
   doc,
@@ -22,9 +30,6 @@ import {
   query,
   where,
   getDocs,
-  limit,
-  onSnapshot,
-  writeBatch,
   serverTimestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -44,6 +49,7 @@ import {
 } from '../types';
 
 const app = initializeApp(firebaseConfig);
+export const rtdb = getDatabase(app, firebaseConfig.databaseURL);
 export const db = firebaseConfig.firestoreDatabaseId
   ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
   : getFirestore(app);
@@ -457,19 +463,90 @@ function sanitizeAvatar(av: GameAvatarId | undefined): GameAvatarId {
   return av && VALID_AVATARS.includes(av) ? av : 'aqua';
 }
 
-export async function saveGameSessionAndLeaderboardToFirestore(
+let initialAuthPromise: Promise<User | null> | null = null;
+let pendingAnonSignIn: Promise<User> | null = null;
+
+function waitForInitialAuthState(): Promise<User | null> {
+  if (auth.currentUser) return Promise.resolve(auth.currentUser);
+  if (!initialAuthPromise) {
+    initialAuthPromise = new Promise((resolve) => {
+      const unsub = onAuthStateChanged(auth, (user) => {
+        unsub();
+        resolve(user);
+      });
+    });
+  }
+  return initialAuthPromise;
+}
+
+export async function ensurePlayerAuth(): Promise<User> {
+  const existingUser = await waitForInitialAuthState();
+  if (existingUser) return existingUser;
+  if (auth.currentUser) return auth.currentUser;
+
+  if (!pendingAnonSignIn) {
+    pendingAnonSignIn = signInAnonymously(auth)
+      .then((cred) => cred.user)
+      .finally(() => {
+        pendingAnonSignIn = null;
+      });
+  }
+  return pendingAnonSignIn;
+}
+
+export function subscribeRealtimeConnection(onConnectedChange: (connected: boolean) => void) {
+  const connectedRef = ref(rtdb, '.info/connected');
+  return onValue(connectedRef, (snap) => {
+    onConnectedChange(Boolean(snap.val()));
+  });
+}
+
+function extractCompletedStages(session: GameSessionRecord): string[] {
+  if (session.completedStages && session.completedStages.length > 0) {
+    return session.completedStages.slice(0, 10);
+  }
+  const fromAnswers = Array.from(new Set(session.answers.map((a) => String(a.category))));
+  if (fromAnswers.length > 0) return fromAnswers.slice(0, 10);
+  const fromSummary = Array.from(
+    new Set([...(session.masteredTopics || []), ...(session.reviewTopics || [])]),
+  );
+  if (fromSummary.length > 0) return fromSummary.slice(0, 10);
+  if (session.settings.topics && session.settings.topics.length > 0) {
+    return session.settings.topics.slice(0, 10);
+  }
+  return [session.arenaId || 'Siklus Air'];
+}
+
+export async function saveGameResultToRealtimeDatabase(
   session: GameSessionRecord,
   className?: string,
-): Promise<{ synced: boolean; reason?: 'auth-required' | 'disabled' | 'error'; errorMessage?: string }> {
+): Promise<{
+  synced: boolean;
+  uid?: string;
+  reason?: 'auth-error' | 'permission-denied' | 'offline' | 'disabled' | 'error';
+  errorMessage?: string;
+}> {
   if (session.status !== 'completed') {
     return { synced: false, reason: 'disabled' };
   }
-  const user = auth.currentUser;
-  if (!user || !user.emailVerified) {
-    return { synced: false, reason: 'auth-required' };
+
+  let user: User;
+  try {
+    user = await ensurePlayerAuth();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      synced: false,
+      reason: 'auth-error',
+      errorMessage: msg.includes('operation-not-allowed') || msg.includes('admin-restricted')
+        ? 'Anonymous Authentication belum diaktifkan di Firebase Console.'
+        : msg,
+    };
   }
 
+  const uid = user.uid;
   const safeSessionId = sanitizeDocId(session.sessionId);
+  const completedStages = extractCompletedStages(session);
   const participantNames = session.participants
     .slice(0, 4)
     .map((p) => (p.teamName || p.name || 'Peserta').trim().slice(0, 80) || 'Peserta');
@@ -490,258 +567,330 @@ export async function saveGameSessionAndLeaderboardToFirestore(
     .trim()
     .slice(0, 80);
 
+  const rawClassId = session.settings.classId?.trim();
+  const validClassId = rawClassId && !rawClassId.startsWith('demo-') ? sanitizeDocId(rawClassId) : undefined;
+
   const sessionPayload: Record<string, unknown> = {
-    teacherId: user.uid,
+    playerUid: uid,
     sessionId: safeSessionId,
     mode: session.mode,
     arenaId: (session.arenaId || 'sunlight-island').slice(0, 60),
     durationSeconds: Math.max(0, Math.min(86400, Math.floor(session.durationSeconds || 0))),
     winnerName,
     isDraw: Boolean(session.isDraw),
-    isPublic: true,
     participantNames,
     participantScores,
+    completedStages,
     masteredTopics: (session.masteredTopics || []).slice(0, 10),
     reviewTopics: (session.reviewTopics || []).slice(0, 10),
     completedAt: (session.completedAt || new Date().toISOString()).slice(0, 40),
-    createdAt: serverTimestamp(),
+    updatedAt: rtdbServerTimestamp(),
   };
-
-  const rawClassId = session.settings.classId?.trim();
-  if (rawClassId && !rawClassId.startsWith('demo-')) {
-    sessionPayload.classId = sanitizeDocId(rawClassId);
+  if (validClassId) {
+    sessionPayload.classId = validClassId;
   }
 
-  try {
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'game_sessions', safeSessionId), sessionPayload);
+  const multiPathUpdates: Record<string, unknown> = {
+    [`game_sessions/${uid}/${safeSessionId}`]: sessionPayload,
+    [`player_profiles/${uid}`]: {
+      uid,
+      lastPlayerName: participantNames[0],
+      lastMode: session.mode,
+      updatedAt: rtdbServerTimestamp(),
+    },
+  };
 
-    if (session.settings.saveToLeaderboard !== false) {
-      if (session.mode === 'solo' && session.participants[0]) {
-        const p = session.participants[0];
-        const entryId = sanitizeDocId(`lb_${safeSessionId}_${p.participantId || 'solo'}`);
+  if (session.settings.saveToLeaderboard !== false) {
+    if (session.mode === 'solo' && session.participants[0]) {
+      const p = session.participants[0];
+      const entryId = sanitizeDocId(`lb_${safeSessionId}_${p.participantId || 'solo'}`);
+      const playerName = (p.name || 'Penjelajah Aqua').trim().slice(0, 80) || 'Penjelajah Aqua';
+      const entryPayload: Record<string, unknown> = {
+        playerUid: uid,
+        sessionId: safeSessionId,
+        mode: 'solo',
+        playerName,
+        participantName: playerName,
+        avatar: sanitizeAvatar(p.avatar),
+        isDraw: false,
+        isWinner: true,
+        score: Math.max(0, Math.min(1000000, Math.floor(p.score || 0))),
+        accuracy: Math.max(0, Math.min(100, Math.floor(p.accuracy || 0))),
+        durationSeconds: Math.max(0, Math.min(86400, Math.floor(session.durationSeconds || 0))),
+        correctCount: Math.max(0, Math.min(500, Math.floor(p.correctCount || 0))),
+        wrongCount: Math.max(0, Math.min(500, Math.floor(p.wrongCount || 0))),
+        completedStages,
+        playedAt: (session.completedAt || new Date().toISOString()).slice(0, 40),
+        updatedAt: rtdbServerTimestamp(),
+      };
+      if (validClassId) {
+        entryPayload.classId = validClassId;
+        if (className?.trim()) {
+          entryPayload.className = className.trim().slice(0, 120);
+        }
+      }
+      multiPathUpdates[`leaderboard_entries/${uid}/${entryId}`] = entryPayload;
+    } else if ((session.mode === 'duel' || session.mode === 'squad') && session.participants.length >= 2) {
+      const [first, second] = session.participants;
+      const pairs = [
+        { self: first, opp: second, tag: session.mode === 'duel' ? 'p1' : 't1' },
+        { self: second, opp: first, tag: session.mode === 'duel' ? 'p2' : 't2' },
+      ];
+      pairs.forEach(({ self, opp, tag }) => {
+        const entryId = sanitizeDocId(`lb_${safeSessionId}_${tag}`);
+        const selfName = (
+          session.mode === 'squad' ? self.teamName || self.name : self.name
+        )
+          .trim()
+          .slice(0, 80) || 'Peserta';
+        const oppName = (
+          session.mode === 'squad' ? opp.teamName || opp.name : opp.name
+        )
+          .trim()
+          .slice(0, 80) || 'Lawan';
+
         const entryPayload: Record<string, unknown> = {
-          teacherId: user.uid,
+          playerUid: uid,
           sessionId: safeSessionId,
-          mode: 'solo',
-          participantName: (p.name || 'Penjelajah Aqua').trim().slice(0, 80) || 'Penjelajah Aqua',
-          avatar: sanitizeAvatar(p.avatar),
-          isDraw: false,
-          isWinner: true,
-          isPublic: true,
-          score: Math.max(0, Math.min(1000000, Math.floor(p.score || 0))),
-          accuracy: Math.max(0, Math.min(100, Math.floor(p.accuracy || 0))),
+          mode: session.mode,
+          playerName: selfName,
+          participantName: selfName,
+          avatar: sanitizeAvatar(self.avatar),
+          opponentName: oppName,
+          opponentScore: Math.max(0, Math.min(1000000, Math.floor(opp.score || 0))),
+          isDraw: Boolean(session.isDraw),
+          isWinner: !session.isDraw && Number(self.score) > Number(opp.score),
+          score: Math.max(0, Math.min(1000000, Math.floor(self.score || 0))),
+          accuracy: Math.max(0, Math.min(100, Math.floor(self.accuracy || 0))),
           durationSeconds: Math.max(0, Math.min(86400, Math.floor(session.durationSeconds || 0))),
-          correctCount: Math.max(0, Math.min(500, Math.floor(p.correctCount || 0))),
-          wrongCount: Math.max(0, Math.min(500, Math.floor(p.wrongCount || 0))),
+          correctCount: Math.max(0, Math.min(500, Math.floor(self.correctCount || 0))),
+          wrongCount: Math.max(0, Math.min(500, Math.floor(self.wrongCount || 0))),
+          completedStages,
           playedAt: (session.completedAt || new Date().toISOString()).slice(0, 40),
-          createdAt: serverTimestamp(),
+          updatedAt: rtdbServerTimestamp(),
         };
-        if (rawClassId && !rawClassId.startsWith('demo-')) {
-          entryPayload.classId = sanitizeDocId(rawClassId);
+        if (session.mode === 'squad') {
+          entryPayload.teamName = selfName;
+        }
+        if (validClassId) {
+          entryPayload.classId = validClassId;
           if (className?.trim()) {
             entryPayload.className = className.trim().slice(0, 120);
           }
         }
-        batch.set(doc(db, 'leaderboard_entries', entryId), entryPayload);
-      } else if ((session.mode === 'duel' || session.mode === 'squad') && session.participants.length >= 2) {
-        const [first, second] = session.participants;
-        const pairs = [
-          { self: first, opp: second, tag: session.mode === 'duel' ? 'p1' : 't1' },
-          { self: second, opp: first, tag: session.mode === 'duel' ? 'p2' : 't2' },
-        ];
-        pairs.forEach(({ self, opp, tag }) => {
-          const entryId = sanitizeDocId(`lb_${safeSessionId}_${tag}`);
-          const selfName = (
-            session.mode === 'squad' ? self.teamName || self.name : self.name
-          )
-            .trim()
-            .slice(0, 80) || 'Peserta';
-          const oppName = (
-            session.mode === 'squad' ? opp.teamName || opp.name : opp.name
-          )
-            .trim()
-            .slice(0, 80) || 'Lawan';
-
-          const entryPayload: Record<string, unknown> = {
-            teacherId: user.uid,
-            sessionId: safeSessionId,
-            mode: session.mode,
-            participantName: selfName,
-            avatar: sanitizeAvatar(self.avatar),
-            opponentName: oppName,
-            opponentScore: Math.max(0, Math.min(1000000, Math.floor(opp.score || 0))),
-            isDraw: Boolean(session.isDraw),
-            isWinner: !session.isDraw && Number(self.score) > Number(opp.score),
-            isPublic: true,
-            score: Math.max(0, Math.min(1000000, Math.floor(self.score || 0))),
-            accuracy: Math.max(0, Math.min(100, Math.floor(self.accuracy || 0))),
-            durationSeconds: Math.max(0, Math.min(86400, Math.floor(session.durationSeconds || 0))),
-            correctCount: Math.max(0, Math.min(500, Math.floor(self.correctCount || 0))),
-            wrongCount: Math.max(0, Math.min(500, Math.floor(self.wrongCount || 0))),
-            playedAt: (session.completedAt || new Date().toISOString()).slice(0, 40),
-            createdAt: serverTimestamp(),
-          };
-          if (session.mode === 'squad') {
-            entryPayload.teamName = selfName;
-          }
-          if (rawClassId && !rawClassId.startsWith('demo-')) {
-            entryPayload.classId = sanitizeDocId(rawClassId);
-            if (className?.trim()) {
-              entryPayload.className = className.trim().slice(0, 120);
-            }
-          }
-          batch.set(doc(db, 'leaderboard_entries', entryId), entryPayload);
-        });
+        multiPathUpdates[`leaderboard_entries/${uid}/${entryId}`] = entryPayload;
+      });
+    } else if (session.mode === 'squad' && session.participants[0]) {
+      const t1 = session.participants[0];
+      const entryId = sanitizeDocId(`lb_${safeSessionId}_t1`);
+      const teamName = (t1.teamName || t1.name || 'Tim Samudra').trim().slice(0, 80);
+      const entryPayload: Record<string, unknown> = {
+        playerUid: uid,
+        sessionId: safeSessionId,
+        mode: 'squad',
+        playerName: teamName,
+        participantName: teamName,
+        teamName,
+        avatar: sanitizeAvatar(t1.avatar),
+        isDraw: false,
+        isWinner: true,
+        score: Math.max(0, Math.min(1000000, Math.floor(t1.score || 0))),
+        accuracy: Math.max(0, Math.min(100, Math.floor(t1.accuracy || 0))),
+        durationSeconds: Math.max(0, Math.min(86400, Math.floor(session.durationSeconds || 0))),
+        correctCount: Math.max(0, Math.min(500, Math.floor(t1.correctCount || 0))),
+        wrongCount: Math.max(0, Math.min(500, Math.floor(t1.wrongCount || 0))),
+        completedStages,
+        playedAt: (session.completedAt || new Date().toISOString()).slice(0, 40),
+        updatedAt: rtdbServerTimestamp(),
+      };
+      if (validClassId) {
+        entryPayload.classId = validClassId;
+        if (className?.trim()) {
+          entryPayload.className = className.trim().slice(0, 120);
+        }
       }
+      multiPathUpdates[`leaderboard_entries/${uid}/${entryId}`] = entryPayload;
     }
+  }
 
-    await batch.commit();
-    return { synced: true };
+  try {
+    await Promise.race([
+      update(ref(rtdb), multiPathUpdates),
+      new Promise<never>((_, reject) =>
+        window.setTimeout(() => reject(new Error('RTDB_TIMEOUT_OFFLINE')), 5500),
+      ),
+    ]);
+    return { synced: true, uid };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.warn('Gagal menyinkronkan leaderboard ke Firestore:', message);
-    return { synced: false, reason: 'error', errorMessage: message };
+    if (message.includes('RTDB_TIMEOUT_OFFLINE')) {
+      return {
+        synced: false,
+        uid,
+        reason: 'offline',
+        errorMessage: 'Koneksi sedang lambat atau offline; skor akan dikirim ulang otomatis.',
+      };
+    }
+    if (message.toLowerCase().includes('permission_denied')) {
+      return {
+        synced: false,
+        uid,
+        reason: 'permission-denied',
+        errorMessage: 'Rules Realtime Database menolak penulisan. Periksa konfigurasi Rules.',
+      };
+    }
+    return { synced: false, uid, reason: 'error', errorMessage: message };
   }
 }
 
-export function subscribePublicLeaderboard(
+export function subscribeRealtimeLeaderboard(
   onData: (entries: LeaderboardEntry[]) => void,
-  onStatusError?: (errType: 'permission-denied' | 'offline') => void,
+  onError?: (errType: 'permission-denied' | 'error', message: string) => void,
 ) {
-  const q = query(
-    collection(db, 'leaderboard_entries'),
-    where('isPublic', '==', true),
-    limit(120),
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list: LeaderboardEntry[] = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          sessionId: String(data.sessionId || d.id),
-          mode: (data.mode as GameMode) || 'solo',
-          participantName: String(data.participantName || 'Peserta'),
-          avatar: sanitizeAvatar(data.avatar as GameAvatarId),
-          teamName: data.teamName ? String(data.teamName) : undefined,
-          opponentName: data.opponentName ? String(data.opponentName) : undefined,
-          opponentScore:
-            typeof data.opponentScore === 'number' ? Number(data.opponentScore) : undefined,
-          isDraw: Boolean(data.isDraw),
-          isWinner: Boolean(data.isWinner),
-          score: Number(data.score || 0),
-          accuracy: Number(data.accuracy || 0),
-          durationSeconds: Number(data.durationSeconds || 0),
-          correctCount: Number(data.correctCount || 0),
-          wrongCount: Number(data.wrongCount || 0),
-          classId: data.classId ? String(data.classId) : undefined,
-          className: data.className ? String(data.className) : undefined,
-          playedAt: String(data.playedAt || new Date().toISOString()),
-          storageMode: 'firestore',
-        };
-      });
-      onData(list);
-    },
-    (error) => {
-      const code = (error as { code?: string })?.code || '';
-      if (code === 'permission-denied') {
-        onStatusError?.('permission-denied');
-      } else {
-        onStatusError?.('offline');
-      }
-    },
-  );
-}
-
-export function subscribePublicGameSessions(
-  onData: (sessions: GameSessionRecord[]) => void,
-  onStatusError?: (errType: 'permission-denied' | 'offline') => void,
-) {
-  const q = query(
-    collection(db, 'game_sessions'),
-    where('isPublic', '==', true),
-    limit(60),
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list: GameSessionRecord[] = snap.docs.map((d) => {
-        const data = d.data();
-        const names = Array.isArray(data.participantNames)
-          ? data.participantNames.map(String)
-          : ['Peserta'];
-        const scores = Array.isArray(data.participantScores)
-          ? data.participantScores.map(Number)
-          : [0];
-        const mode = (data.mode as GameMode) || 'solo';
-
-        const participants: GameParticipantResult[] = names.map((name, idx) => ({
-          participantId:
-            mode === 'solo' ? 'solo' : mode === 'duel' ? `p${idx + 1}` : `t${idx + 1}`,
-          name,
-          teamName: mode === 'squad' ? name : undefined,
-          avatar: idx === 0 ? 'aqua' : 'sunny',
-          score: scores[idx] ?? 0,
-          speedBonus: 0,
-          specialBonus: 0,
-          collaborationBonus: 0,
-          correctCount: 0,
-          wrongCount: 0,
-          totalAnswered: 0,
-          accuracy: 100,
-          totalTimeMs: Number(data.durationSeconds || 0) * 1000,
-        }));
-
-        return {
-          sessionId: String(data.sessionId || d.id),
-          mode,
-          status: 'completed',
-          arenaId: (data.arenaId as RegionId) || 'sunlight-island',
-          startedAt: String(data.completedAt || new Date().toISOString()),
-          completedAt: String(data.completedAt || new Date().toISOString()),
-          durationSeconds: Number(data.durationSeconds || 0),
-          settings: {
-            questionCount: 10,
-            difficulty: 'progressive',
-            topics: ['Evaporasi', 'Kondensasi', 'Presipitasi', 'Pengumpulan', 'Transpirasi'],
-            challengeTypes: ['quick-quiz'],
-            timeLimitSeconds: 20,
-            arenaMode: 'random',
-            shuffleQuestions: true,
-            duelSimultaneous: true,
-            squadTeam1Name: names[0] || 'TEAM AQUA',
-            squadTeam2Name: names[1] || 'TEAM OCEAN',
-            squadMemberCount: 4,
-            enableTieBreaker: true,
-            saveToLeaderboard: true,
+  const lbRef = ref(rtdb, 'leaderboard_entries');
+  return onValue(
+    lbRef,
+    (snapshot) => {
+      const list: LeaderboardEntry[] = [];
+      snapshot.forEach((uidSnap) => {
+        const ownerUid = uidSnap.key || undefined;
+        uidSnap.forEach((entrySnap) => {
+          const data = entrySnap.val();
+          if (!data || typeof data !== 'object') return;
+          list.push({
+            id: entrySnap.key || `${ownerUid}_${list.length}`,
+            sessionId: String(data.sessionId || entrySnap.key || ''),
+            playerUid: String(data.playerUid || ownerUid || ''),
+            mode: (data.mode as GameMode) || 'solo',
+            participantName: String(data.participantName || data.playerName || 'Peserta'),
+            avatar: sanitizeAvatar(data.avatar as GameAvatarId),
+            teamName: data.teamName ? String(data.teamName) : undefined,
+            opponentName: data.opponentName ? String(data.opponentName) : undefined,
+            opponentScore:
+              typeof data.opponentScore === 'number' ? Number(data.opponentScore) : undefined,
+            isDraw: Boolean(data.isDraw),
+            isWinner: Boolean(data.isWinner),
+            score: Number(data.score || 0),
+            accuracy: Number(data.accuracy || 0),
+            durationSeconds: Number(data.durationSeconds || 0),
+            correctCount: Number(data.correctCount || 0),
+            wrongCount: Number(data.wrongCount || 0),
+            completedStages: Array.isArray(data.completedStages)
+              ? data.completedStages.map(String)
+              : undefined,
             classId: data.classId ? String(data.classId) : undefined,
-          },
-          participants,
-          answers: [],
-          winnerName: data.winnerName ? String(data.winnerName) : undefined,
-          isDraw: Boolean(data.isDraw),
-          masteredTopics: Array.isArray(data.masteredTopics)
-            ? (data.masteredTopics as WaterCycleTopic[])
-            : [],
-          reviewTopics: Array.isArray(data.reviewTopics)
-            ? (data.reviewTopics as WaterCycleTopic[])
-            : [],
-          storageMode: 'firestore',
-          syncedToFirestore: true,
-        };
+            className: data.className ? String(data.className) : undefined,
+            playedAt: String(data.playedAt || new Date().toISOString()),
+            storageMode: 'rtdb',
+          });
+        });
       });
       onData(list);
     },
     (error) => {
-      const code = (error as { code?: string })?.code || '';
-      if (code === 'permission-denied') {
-        onStatusError?.('permission-denied');
+      const msg = error?.message || String(error);
+      if (msg.toLowerCase().includes('permission_denied')) {
+        onError?.('permission-denied', msg);
       } else {
-        onStatusError?.('offline');
+        onError?.('error', msg);
       }
     },
   );
 }
+
+export function subscribeRealtimeGameSessions(
+  onData: (sessions: GameSessionRecord[]) => void,
+  onError?: (errType: 'permission-denied' | 'error', message: string) => void,
+) {
+  const sessRef = ref(rtdb, 'game_sessions');
+  return onValue(
+    sessRef,
+    (snapshot) => {
+      const list: GameSessionRecord[] = [];
+      snapshot.forEach((uidSnap) => {
+        const ownerUid = uidSnap.key || undefined;
+        uidSnap.forEach((sessSnap) => {
+          const data = sessSnap.val();
+          if (!data || typeof data !== 'object') return;
+          const names: string[] = Array.isArray(data.participantNames)
+            ? data.participantNames.map((n: unknown) => String(n))
+            : ['Peserta'];
+          const scores: number[] = Array.isArray(data.participantScores)
+            ? data.participantScores.map((s: unknown) => Number(s))
+            : [0];
+          const mode = (data.mode as GameMode) || 'solo';
+
+          const participants: GameParticipantResult[] = names.map((name: string, idx: number) => ({
+            participantId:
+              mode === 'solo' ? 'solo' : mode === 'duel' ? `p${idx + 1}` : `t${idx + 1}`,
+            name,
+            teamName: mode === 'squad' ? name : undefined,
+            avatar: idx === 0 ? 'aqua' : 'sunny',
+            score: scores[idx] ?? 0,
+            speedBonus: 0,
+            specialBonus: 0,
+            collaborationBonus: 0,
+            correctCount: 0,
+            wrongCount: 0,
+            totalAnswered: 0,
+            accuracy: 100,
+            totalTimeMs: Number(data.durationSeconds || 0) * 1000,
+          }));
+
+          list.push({
+            sessionId: String(data.sessionId || sessSnap.key || ''),
+            playerUid: String(data.playerUid || ownerUid || ''),
+            mode,
+            status: 'completed',
+            arenaId: (data.arenaId as RegionId) || 'sunlight-island',
+            completedStages: Array.isArray(data.completedStages)
+              ? data.completedStages.map(String)
+              : undefined,
+            startedAt: String(data.completedAt || new Date().toISOString()),
+            completedAt: String(data.completedAt || new Date().toISOString()),
+            durationSeconds: Number(data.durationSeconds || 0),
+            settings: {
+              questionCount: 10,
+              difficulty: 'progressive',
+              topics: ['Evaporasi', 'Kondensasi', 'Presipitasi', 'Pengumpulan', 'Transpirasi'],
+              challengeTypes: ['quick-quiz'],
+              timeLimitSeconds: 20,
+              arenaMode: 'random',
+              shuffleQuestions: true,
+              duelSimultaneous: true,
+              squadTeam1Name: names[0] || 'TEAM AQUA',
+              squadTeam2Name: names[1] || 'TEAM OCEAN',
+              squadMemberCount: 4,
+              enableTieBreaker: true,
+              saveToLeaderboard: true,
+              classId: data.classId ? String(data.classId) : undefined,
+            },
+            participants,
+            answers: [],
+            winnerName: data.winnerName ? String(data.winnerName) : undefined,
+            isDraw: Boolean(data.isDraw),
+            masteredTopics: Array.isArray(data.masteredTopics)
+              ? (data.masteredTopics as WaterCycleTopic[])
+              : [],
+            reviewTopics: Array.isArray(data.reviewTopics)
+              ? (data.reviewTopics as WaterCycleTopic[])
+              : [],
+            storageMode: 'rtdb',
+            syncedToRealtimeDb: true,
+          });
+        });
+      });
+      onData(list);
+    },
+    (error) => {
+      const msg = error?.message || String(error);
+      if (msg.toLowerCase().includes('permission_denied')) {
+        onError?.('permission-denied', msg);
+      } else {
+        onError?.('error', msg);
+      }
+    },
+  );
+}
+
 

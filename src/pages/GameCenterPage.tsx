@@ -54,21 +54,18 @@ export function GameCenterPage() {
     gameSettings,
     setGameSettings,
     classes,
-    leaderboardEntries,
     firebaseLeaderboardEntries,
-    teacher,
+    firebaseLeaderboardStatus,
+    currentPlayerUid,
   } = useAppStore();
 
   const totalLeaderboardCount = useMemo(() => {
     const keys = new Set<string>();
     firebaseLeaderboardEntries.forEach((e) =>
-      keys.add(`${e.sessionId}::${e.mode}::${e.participantName.toLowerCase()}`),
-    );
-    leaderboardEntries.forEach((e) =>
-      keys.add(`${e.sessionId}::${e.mode}::${e.participantName.toLowerCase()}`),
+      keys.add(`${e.playerUid || 'anon'}::${e.sessionId}::${e.id}`),
     );
     return keys.size;
-  }, [firebaseLeaderboardEntries, leaderboardEntries]);
+  }, [firebaseLeaderboardEntries]);
 
   const [selectedMode, setSelectedMode] = useState<GameMode>(activeMode);
   const [showTeacherControls, setShowTeacherControls] = useState(false);
@@ -305,14 +302,20 @@ export function GameCenterPage() {
             </div>
             <span
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                teacher && !teacher.isDemo
+                firebaseLeaderboardStatus === 'ONLINE'
                   ? 'bg-[#E7F5E5] border-[#83BC7A] text-[#3B7334]'
-                  : 'bg-[#FFF5D6] border-[#F4C85A] text-[#9A6700]'
+                  : firebaseLeaderboardStatus === 'ERROR'
+                    ? 'bg-red-50 border-red-300 text-red-700'
+                    : 'bg-[#FFF5D6] border-[#F4C85A] text-[#9A6700]'
               }`}
             >
-              {teacher && !teacher.isDemo
-                ? `Sync Firebase Aktif · Guru: ${teacher.email}`
-                : 'Mode Lokal Browser · Login Guru untuk Sync Firebase'}
+              {firebaseLeaderboardStatus === 'ONLINE'
+                ? `ONLINE · Realtime Database Aktif${currentPlayerUid ? ` (UID: ${currentPlayerUid.slice(0, 6)}…)` : ''}`
+                : firebaseLeaderboardStatus === 'CONNECTING'
+                  ? 'CONNECTING · Menghubungkan Realtime Database...'
+                  : firebaseLeaderboardStatus === 'OFFLINE'
+                    ? 'OFFLINE · Skor Tetap Aman & Auto-Sync'
+                    : 'ERROR · Cek Rules / Auth Firebase'}
             </span>
           </div>
 

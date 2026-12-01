@@ -426,8 +426,8 @@ export function selectArenaForSession(arenaMode: 'random' | RegionId): RegionId 
 export function sortLeaderboardEntries(entries: LeaderboardEntry[]): LeaderboardEntry[] {
   return [...entries].sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
-    if (b.accuracy !== a.accuracy) return b.accuracy - a.accuracy;
     if (a.durationSeconds !== b.durationSeconds) return a.durationSeconds - b.durationSeconds;
+    if (b.accuracy !== a.accuracy) return b.accuracy - a.accuracy;
     return new Date(b.playedAt).getTime() - new Date(a.playedAt).getTime();
   });
 }

@@ -337,11 +337,15 @@ export interface GameAnswerRecord {
   explanation: string;
 }
 
+export type FirebaseRealtimeStatus = 'CONNECTING' | 'ONLINE' | 'OFFLINE' | 'ERROR';
+
 export interface GameSessionRecord {
   sessionId: string;
+  playerUid?: string;
   mode: GameMode;
   status: 'in_progress' | 'completed';
   arenaId: RegionId;
+  completedStages?: string[];
   startedAt: string;
   completedAt: string;
   durationSeconds: number;
@@ -352,14 +356,16 @@ export interface GameSessionRecord {
   isDraw?: boolean;
   masteredTopics: WaterCycleTopic[];
   reviewTopics: WaterCycleTopic[];
-  storageMode: 'demo-local' | 'firestore';
+  storageMode: 'demo-local' | 'rtdb' | 'firestore';
   syncedToFirestore?: boolean;
+  syncedToRealtimeDb?: boolean;
   adjustmentNotice?: string;
 }
 
 export interface LeaderboardEntry {
   id: string;
   sessionId: string;
+  playerUid?: string;
   mode: GameMode;
   participantName: string;
   avatar: GameAvatarId;
@@ -373,8 +379,10 @@ export interface LeaderboardEntry {
   durationSeconds: number;
   correctCount: number;
   wrongCount: number;
+  completedStages?: string[];
   classId?: string;
   className?: string;
   playedAt: string;
-  storageMode: 'demo-local' | 'firestore';
+  storageMode: 'demo-local' | 'rtdb' | 'firestore';
 }
+
