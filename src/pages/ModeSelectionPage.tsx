@@ -6,7 +6,6 @@ import {
   Users,
   Gamepad2,
   Compass,
-  BookOpen,
   Flag,
   Star,
   Trophy,
@@ -390,7 +389,7 @@ export function ModeSelectionPage() {
                 className="flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#1677B8] text-white font-display font-bold text-sm hover:bg-[#126298] transition-colors min-h-[48px] cursor-pointer"
               >
                 <Gamepad2 className="w-4 h-4" />
-                Main Mini Games
+                Masuk Game Center
               </button>
               <button
                 type="button"
@@ -410,11 +409,11 @@ export function ModeSelectionPage() {
               </button>
               <button
                 type="button"
-                onClick={() => applyConfigurationAndGo('/learn')}
+                onClick={() => applyConfigurationAndGo('/leaderboard')}
                 className="flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#F4F7FA] text-[#24394D] border border-[#24394D]/15 font-display font-bold text-sm hover:bg-[#E7EEF5] transition-colors min-h-[48px] cursor-pointer"
               >
-                <BookOpen className="w-4 h-4" />
-                Semua Menu Belajar
+                <Trophy className="w-4 h-4 text-[#D98A00]" />
+                Aqua Leaderboard
               </button>
             </div>
           </div>

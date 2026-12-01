@@ -1,37 +1,56 @@
 import { Link } from 'react-router-dom';
-import { User, Swords, Users, Monitor, Compass, ClipboardCheck } from 'lucide-react';
+import {
+  User,
+  Swords,
+  Users,
+  Monitor,
+  Compass,
+  Trophy,
+  Sparkles,
+  SlidersHorizontal,
+} from 'lucide-react';
 
 export function HowToPlayPage() {
   const steps = [
     {
       icon: User,
-      title: '1. Solo Mode (Belajar Mandiri)',
-      desc: 'Masukkan nama panggilan dan nomor peserta. Selesaikan materi, misi berurutan, mini games, serta evaluasi untuk mengumpulkan poin dan bintang pribadi.',
+      title: '1. Solo Adventure (Belajar Mandiri)',
+      desc: 'Masukkan nama siswa, pilih avatar Aqua/Sunny/Cloudy/Rainy/Flora, dan hadapi 10 tantangan acak progresif (Mudah → Sedang → Sulit). Jawaban benar mendapat +100 poin & bonus kecepatan, tanpa pengurangan skor jika salah!',
     },
     {
       icon: Swords,
-      title: '2. Duel Mode (Tanding 2 Pemain)',
-      desc: 'Cocok dimainkan berdua di depan papan interaktif Smartboard! Area Pemain 1 (kiri) dan Pemain 2 (kanan) terpisah agar sentuhan jari tidak saling mengganggu.',
+      title: '2. Duo Battle (Random Question Pairing)',
+      desc: 'Kompetisi adil 2 pemain di depan Smartboard! Setiap ronde memberi 2 soal berbeda dengan topik & bobot setara. Guru dapat memilih Mode Bersamaan (multi-touch) atau Mode Bergiliran, lengkap dengan Ronde Tie-Breaker jika skor seri.',
     },
     {
       icon: Users,
-      title: '3. Squad Mode (Kerja Sama 3–5 Siswa)',
-      desc: 'Bentuk kelompok berisi 3 hingga 5 siswa dengan peran Explorer, Scientist, Builder, Navigator, dan Reporter. Setiap giliran menyumbang poin ke skor kelompok.',
+      title: '3. Squad Mission (Team Aqua vs Team Ocean)',
+      desc: 'Dua kelompok berisi 3–5 siswa bertanding menyelesaikan misi dengan 5 peran bergantian (Explorer, Scientist, Builder, Navigator, Reporter). Kolaborasi tim mendapat hingga +50 bonus poin!',
+    },
+    {
+      icon: Sparkles,
+      title: '4. 8 Jenis Tantangan & 5 Arena Alam',
+      desc: 'Nikmati Quick Quiz, Drag the Water Cycle, Match the Process, True or False, Sequence Puzzle, Find the Process, Mystery Wheel, dan Build the Water World melintasi Sunlight Island, Cloud Kingdom, Rainy Mountain, River Valley, dan Forest of Life.',
+    },
+    {
+      icon: SlidersHorizontal,
+      title: '5. Classroom Control untuk Guru',
+      desc: 'Atur jumlah soal (5/10/15), batas waktu (15/20/30 detik), topik, dan arena sebelum bermain. Saat permainan berlangsung, guru bisa Jeda, Lanjut, Tampilkan Pembahasan, Lewati Soal, Layar Penuh, atau Akhiri Sesi.',
+    },
+    {
+      icon: Trophy,
+      title: '6. Aqua Leaderboard & Pembahasan',
+      desc: 'Setiap sesi tuntas otomatis tersimpan ke Leaderboard (Solo Podium, Duo Matches, Squad Ranking, dan Classroom Championship) lengkap dengan evaluasi topik yang sudah dikuasai atau perlu diulang.',
     },
     {
       icon: Compass,
-      title: '4. Eksplorasi & Simulasi 3D',
-      desc: 'Sentuh laut, awan, gunung, sungai, atau hutan pada dunia 3D untuk memicu animasi siklus air. Gunakan kontrol Play, Pause, dan Next Step di Simulasi 3D.',
-    },
-    {
-      icon: ClipboardCheck,
-      title: '5. Evaluasi & Penghargaan',
-      desc: 'Kerjakan 20 soal IPAS dan 1 aktivitas pengurutan. Nilai evaluasi terpisah dari skor permainan, lengkap dengan pembahasan ilmiah setiap soal.',
+      title: '7. Eksplorasi & Simulasi 3D',
+      desc: 'Jelajahi dunia 3D siklus air di menu Peta Petualangan atau kendalikan intensitas Matahari & pendinginan awan di Simulasi 3D.',
     },
     {
       icon: Monitor,
-      title: '6. Classroom Mode untuk Guru',
-      desc: 'Guru dapat masuk ke Portal Guru untuk membuat kelas, mengimpor daftar siswa CSV, membuat kode sesi kelas, dan mengendalikan tampilan Smartboard layar penuh.',
+      title: '8. Portal Guru & Perangkat Ajar',
+      desc: 'Guru dapat masuk ke Portal Guru untuk membuka Bahan Bacaan, Video Pembelajaran, Presentasi Smart Screen 9 Slide, LKPD, serta mengelola kelas dan bank soal kustom.',
     },
   ];
 
@@ -39,12 +58,12 @@ export function HowToPlayPage() {
     <div className="bg-[#F4F7FA] py-12">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         <div className="bg-white rounded-2xl p-7 sm:p-10 border border-[#24394D]/10">
-          <p className="text-xs font-bold text-[#1677B8] mb-2">Panduan Penggunaan</p>
+          <p className="text-xs font-bold text-[#1677B8] mb-2">Panduan Penggunaan · Smartboard & Perangkat Siswa</p>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#24394D] mb-3">
-            Cara Bermain WATER CYCLE
+            Petunjuk Permainan WATER CYCLE
           </h1>
           <p className="text-sm sm:text-base text-[#24394D]/80 max-w-2xl leading-relaxed">
-            Website ini dirancang agar langsung berjalan di browser tanpa instalasi aplikasi tambahan, baik menggunakan layar sentuh papan interaktif kelas, tablet, maupun laptop.
+            Permainan dirancang untuk Interactive Flat Panel (IFP) / Smartboard layar lebar 1920×1080 maupun laptop dan tablet langsung di browser tanpa instalasi tambahan.
           </p>
         </div>
 
@@ -74,15 +93,23 @@ export function HowToPlayPage() {
               Siap Memulai Petualangan Bersama Aqua?
             </h2>
             <p className="text-sm text-white/75">
-              Pilih mode Solo, Duel, atau Squad sekarang dan kumpulkan seluruh lencana penghargaan!
+              Masuk ke Game Center untuk memilih Solo Adventure, Duo Battle, atau Squad Mission!
             </p>
           </div>
-          <Link
-            to="/play"
-            className="px-6 py-3.5 rounded-xl bg-[#F4C85A] text-[#24394D] font-display font-extrabold text-sm hover:bg-[#e5b848] transition-colors whitespace-nowrap shrink-0"
-          >
-            Pilih Mode Sekarang
-          </Link>
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <Link
+              to="/leaderboard"
+              className="px-5 py-3.5 rounded-xl bg-white/15 border border-white/25 text-white font-display font-bold text-sm hover:bg-white/25 transition-colors whitespace-nowrap"
+            >
+              Lihat Leaderboard
+            </Link>
+            <Link
+              to="/learn/games"
+              className="px-6 py-3.5 rounded-xl bg-[#F4C85A] text-[#24394D] font-display font-extrabold text-sm hover:bg-[#e5b848] transition-colors whitespace-nowrap"
+            >
+              Buka Game Center
+            </Link>
+          </div>
         </div>
       </div>
     </div>

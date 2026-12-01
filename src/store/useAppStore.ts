@@ -6,11 +6,17 @@ import {
   DuelPlayer,
   EvaluationAttempt,
   EvaluationQuestion,
+  GameAvatarId,
   GameMode,
+  GameParticipantResult,
   GameResultRecord,
+  GameSessionRecord,
+  GameSessionSettings,
+  LeaderboardEntry,
   RegionId,
   SoloPlayer,
   SquadMember,
+  SquadPlayerConfig,
   SquadRole,
   SquadTeam,
   StudentRecord,
@@ -192,7 +198,64 @@ interface AppState {
   addSession: (session: ClassroomSession) => void;
   updateSessionStatus: (sessionCode: string, updates: Partial<ClassroomSession>) => void;
   resetDemoProgress: () => void;
+
+  // Adventure Game Center & Leaderboard
+  soloAvatar: GameAvatarId;
+  setSoloAvatar: (avatar: GameAvatarId) => void;
+  duelAvatars: [GameAvatarId, GameAvatarId];
+  setDuelAvatars: (avatars: [GameAvatarId, GameAvatarId]) => void;
+  squadTeamsConfig: {
+    team1Name: string;
+    team1Avatar: GameAvatarId;
+    team1Members: SquadPlayerConfig[];
+    team2Name: string;
+    team2Avatar: GameAvatarId;
+    team2Members: SquadPlayerConfig[];
+  };
+  setSquadTeamsConfig: (config: AppState['squadTeamsConfig']) => void;
+  gameSettings: GameSessionSettings;
+  setGameSettings: (updates: Partial<GameSessionSettings>) => void;
+  recentQuestionIds: string[];
+  addRecentQuestionIds: (ids: string[]) => void;
+  gameSessions: GameSessionRecord[];
+  leaderboardEntries: LeaderboardEntry[];
+  firebaseLeaderboardEntries: LeaderboardEntry[];
+  firebaseGameSessions: GameSessionRecord[];
+  firebaseLeaderboardStatus: 'idle' | 'connecting' | 'connected' | 'permission-error' | 'offline';
+  setFirebaseLeaderboardEntries: (entries: LeaderboardEntry[]) => void;
+  setFirebaseGameSessions: (sessions: GameSessionRecord[]) => void;
+  setFirebaseLeaderboardStatus: (
+    status: 'idle' | 'connecting' | 'connected' | 'permission-error' | 'offline',
+  ) => void;
+  markSessionSyncedToFirestore: (sessionId: string) => void;
+  saveCompletedGameSession: (session: GameSessionRecord) => void;
+  clearDemoLeaderboard: () => void;
 }
+
+const DEFAULT_GAME_SETTINGS: GameSessionSettings = {
+  questionCount: 10,
+  difficulty: 'progressive',
+  topics: ['Evaporasi', 'Kondensasi', 'Presipitasi', 'Pengumpulan', 'Transpirasi'],
+  challengeTypes: [
+    'quick-quiz',
+    'drag-cycle',
+    'match-process',
+    'true-false',
+    'sequence-puzzle',
+    'find-process',
+    'mystery-wheel',
+    'build-world',
+  ],
+  timeLimitSeconds: 20,
+  arenaMode: 'random',
+  shuffleQuestions: true,
+  duelSimultaneous: true,
+  squadTeam1Name: 'TEAM AQUA',
+  squadTeam2Name: 'TEAM OCEAN',
+  squadMemberCount: 4,
+  enableTieBreaker: true,
+  saveToLeaderboard: true,
+};
 
 const DEFAULT_SQUAD_MEMBERS: SquadMember[] = [
   { id: 'm1', name: 'Siswa 1', role: 'Explorer', scoreContributed: 0, turnsCompleted: 0 },
@@ -200,6 +263,25 @@ const DEFAULT_SQUAD_MEMBERS: SquadMember[] = [
   { id: 'm3', name: 'Siswa 3', role: 'Builder', scoreContributed: 0, turnsCompleted: 0 },
   { id: 'm4', name: 'Siswa 4', role: 'Navigator', scoreContributed: 0, turnsCompleted: 0 },
 ];
+
+const DEFAULT_SQUAD_TEAMS_CONFIG: AppState['squadTeamsConfig'] = {
+  team1Name: 'TEAM AQUA',
+  team1Avatar: 'aqua',
+  team1Members: [
+    { id: 't1-1', name: 'Raka', avatar: 'aqua' },
+    { id: 't1-2', name: 'Nadia', avatar: 'cloudy' },
+    { id: 't1-3', name: 'Bima', avatar: 'sunny' },
+    { id: 't1-4', name: 'Ayu', avatar: 'flora' },
+  ],
+  team2Name: 'TEAM OCEAN',
+  team2Avatar: 'rainy',
+  team2Members: [
+    { id: 't2-1', name: 'Siti', avatar: 'rainy' },
+    { id: 't2-2', name: 'Dimas', avatar: 'sunny' },
+    { id: 't2-3', name: 'Tari', avatar: 'flora' },
+    { id: 't2-4', name: 'Bagus', avatar: 'cloudy' },
+  ],
+};
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -355,8 +437,216 @@ export const useAppStore = create<AppState>()(
           if (record.mode === 'squad' && !nextBadges.includes('teamwork-hero')) {
             nextBadges.push('teamwork-hero');
           }
+
+          let participants: GameParticipantResult[] = [];
+          let winnerName: string | undefined;
+          let isDraw = false;
+
+          if (record.mode === 'solo' && record.solo) {
+            const totalAns = Math.max(1, record.solo.correctCount + record.solo.wrongCount);
+            const accuracy = Math.round((record.solo.correctCount / totalAns) * 100);
+            participants = [
+              {
+                participantId: 'solo',
+                name: record.solo.nickname || 'Penjelajah Aqua',
+                avatar: state.soloAvatar,
+                score: record.solo.score,
+                speedBonus: 0,
+                specialBonus: 0,
+                collaborationBonus: 0,
+                correctCount: record.solo.correctCount,
+                wrongCount: record.solo.wrongCount,
+                totalAnswered: record.solo.correctCount + record.solo.wrongCount,
+                accuracy,
+                totalTimeMs: 60000,
+              },
+            ];
+            winnerName = record.solo.nickname || 'Penjelajah Aqua';
+          } else if (record.mode === 'duel' && record.duel) {
+            const { p1, p2, winner } = record.duel;
+            const p1Total = Math.max(1, p1.correctCount + p1.wrongCount);
+            const p2Total = Math.max(1, p2.correctCount + p2.wrongCount);
+            participants = [
+              {
+                participantId: 'p1',
+                name: p1.name || 'Pemain 1',
+                avatar: state.duelAvatars[0],
+                score: p1.score,
+                speedBonus: 0,
+                specialBonus: 0,
+                collaborationBonus: 0,
+                correctCount: p1.correctCount,
+                wrongCount: p1.wrongCount,
+                totalAnswered: p1.correctCount + p1.wrongCount,
+                accuracy: Math.round((p1.correctCount / p1Total) * 100),
+                totalTimeMs: 60000,
+              },
+              {
+                participantId: 'p2',
+                name: p2.name || 'Pemain 2',
+                avatar: state.duelAvatars[1],
+                score: p2.score,
+                speedBonus: 0,
+                specialBonus: 0,
+                collaborationBonus: 0,
+                correctCount: p2.correctCount,
+                wrongCount: p2.wrongCount,
+                totalAnswered: p2.correctCount + p2.wrongCount,
+                accuracy: Math.round((p2.correctCount / p2Total) * 100),
+                totalTimeMs: 60000,
+              },
+            ];
+            if (winner === 'draw') isDraw = true;
+            else winnerName = winner === 'p1' ? p1.name : p2.name;
+          } else if (record.mode === 'squad' && record.squad) {
+            participants = [
+              {
+                participantId: 't1',
+                name: record.squad.teamName || 'Tim Samudra',
+                teamName: record.squad.teamName || 'Tim Samudra',
+                avatar: state.squadTeamsConfig.team1Avatar,
+                members: record.squad.members.map((m) => ({
+                  name: m.name,
+                  role: m.role,
+                  scoreContributed: m.scoreContributed,
+                })),
+                score: record.squad.totalScore,
+                speedBonus: 0,
+                specialBonus: 0,
+                collaborationBonus: 0,
+                correctCount: Math.max(1, record.squad.missionsCompleted),
+                wrongCount: 0,
+                totalAnswered: Math.max(1, record.squad.missionsCompleted),
+                accuracy: 100,
+                totalTimeMs: 60000,
+              },
+            ];
+            winnerName = record.squad.teamName || 'Tim Samudra';
+          }
+
+          let nextSessions = state.gameSessions;
+          let nextLeaderboard = state.leaderboardEntries;
+
+          if (
+            participants.length > 0 &&
+            !state.gameSessions.some((s) => s.sessionId === record.id)
+          ) {
+            const classicSession: GameSessionRecord = {
+              sessionId: record.id,
+              mode: record.mode,
+              status: 'completed',
+              arenaId: 'sunlight-island',
+              startedAt: record.playedAt,
+              completedAt: record.playedAt,
+              durationSeconds: 60,
+              settings: state.gameSettings,
+              participants,
+              answers: [],
+              winnerName,
+              isDraw,
+              masteredTopics: [],
+              reviewTopics: [],
+              storageMode: 'demo-local',
+              syncedToFirestore: false,
+            };
+            nextSessions = [classicSession, ...state.gameSessions].slice(0, 60);
+
+            if (state.gameSettings.saveToLeaderboard) {
+              const classObj = state.classes.find((c) => c.id === state.gameSettings.classId);
+              const entries: LeaderboardEntry[] = [];
+              if (record.mode === 'solo' && participants[0]) {
+                const p = participants[0];
+                entries.push({
+                  id: `lb_${record.id}_solo`,
+                  sessionId: record.id,
+                  mode: 'solo',
+                  participantName: p.name,
+                  avatar: p.avatar,
+                  score: p.score,
+                  accuracy: p.accuracy,
+                  durationSeconds: 60,
+                  correctCount: p.correctCount,
+                  wrongCount: p.wrongCount,
+                  isWinner: true,
+                  classId: state.gameSettings.classId,
+                  className: classObj?.name,
+                  playedAt: record.playedAt,
+                  storageMode: 'demo-local',
+                });
+              } else if (record.mode === 'duel' && participants.length >= 2) {
+                const [p1, p2] = participants;
+                entries.push(
+                  {
+                    id: `lb_${record.id}_p1`,
+                    sessionId: record.id,
+                    mode: 'duel',
+                    participantName: p1.name,
+                    avatar: p1.avatar,
+                    opponentName: p2.name,
+                    opponentScore: p2.score,
+                    isDraw,
+                    isWinner: !isDraw && p1.score > p2.score,
+                    score: p1.score,
+                    accuracy: p1.accuracy,
+                    durationSeconds: 60,
+                    correctCount: p1.correctCount,
+                    wrongCount: p1.wrongCount,
+                    classId: state.gameSettings.classId,
+                    className: classObj?.name,
+                    playedAt: record.playedAt,
+                    storageMode: 'demo-local',
+                  },
+                  {
+                    id: `lb_${record.id}_p2`,
+                    sessionId: record.id,
+                    mode: 'duel',
+                    participantName: p2.name,
+                    avatar: p2.avatar,
+                    opponentName: p1.name,
+                    opponentScore: p1.score,
+                    isDraw,
+                    isWinner: !isDraw && p2.score > p1.score,
+                    score: p2.score,
+                    accuracy: p2.accuracy,
+                    durationSeconds: 60,
+                    correctCount: p2.correctCount,
+                    wrongCount: p2.wrongCount,
+                    classId: state.gameSettings.classId,
+                    className: classObj?.name,
+                    playedAt: record.playedAt,
+                    storageMode: 'demo-local',
+                  },
+                );
+              } else if (record.mode === 'squad' && participants[0]) {
+                const t1 = participants[0];
+                entries.push({
+                  id: `lb_${record.id}_t1`,
+                  sessionId: record.id,
+                  mode: 'squad',
+                  participantName: t1.teamName || t1.name,
+                  teamName: t1.teamName || t1.name,
+                  avatar: t1.avatar,
+                  isDraw: false,
+                  isWinner: true,
+                  score: t1.score,
+                  accuracy: t1.accuracy,
+                  durationSeconds: 60,
+                  correctCount: t1.correctCount,
+                  wrongCount: t1.wrongCount,
+                  classId: state.gameSettings.classId,
+                  className: classObj?.name,
+                  playedAt: record.playedAt,
+                  storageMode: 'demo-local',
+                });
+              }
+              nextLeaderboard = [...entries, ...state.leaderboardEntries].slice(0, 120);
+            }
+          }
+
           return {
             resultsHistory: [record, ...state.resultsHistory].slice(0, 30),
+            gameSessions: nextSessions,
+            leaderboardEntries: nextLeaderboard,
             unlockedBadges: nextBadges,
           };
         }),
@@ -439,6 +729,221 @@ export const useAppStore = create<AppState>()(
           resultsHistory: [],
           evaluationAttempts: [],
         }),
+
+      soloAvatar: 'aqua',
+      setSoloAvatar: (avatar) => set({ soloAvatar: avatar }),
+      duelAvatars: ['aqua', 'sunny'],
+      setDuelAvatars: (avatars) => set({ duelAvatars: avatars }),
+      squadTeamsConfig: DEFAULT_SQUAD_TEAMS_CONFIG,
+      setSquadTeamsConfig: (config) => set({ squadTeamsConfig: config }),
+      gameSettings: DEFAULT_GAME_SETTINGS,
+      setGameSettings: (updates) =>
+        set((state) => ({
+          gameSettings: { ...state.gameSettings, ...updates },
+        })),
+      recentQuestionIds: [],
+      addRecentQuestionIds: (ids) =>
+        set((state) => ({
+          recentQuestionIds: Array.from(new Set([...ids, ...state.recentQuestionIds])).slice(0, 30),
+        })),
+      gameSessions: [],
+      leaderboardEntries: [],
+      firebaseLeaderboardEntries: [],
+      firebaseGameSessions: [],
+      firebaseLeaderboardStatus: 'idle',
+      setFirebaseLeaderboardEntries: (entries) =>
+        set({ firebaseLeaderboardEntries: entries, firebaseLeaderboardStatus: 'connected' }),
+      setFirebaseGameSessions: (sessions) =>
+        set({ firebaseGameSessions: sessions }),
+      setFirebaseLeaderboardStatus: (status) =>
+        set({ firebaseLeaderboardStatus: status }),
+      markSessionSyncedToFirestore: (sessionId) =>
+        set((state) => ({
+          gameSessions: state.gameSessions.map((s) =>
+            s.sessionId === sessionId
+              ? { ...s, syncedToFirestore: true, storageMode: 'firestore' }
+              : s,
+          ),
+          leaderboardEntries: state.leaderboardEntries.map((e) =>
+            e.sessionId === sessionId ? { ...e, storageMode: 'firestore' } : e,
+          ),
+        })),
+      saveCompletedGameSession: (session) =>
+        set((state) => {
+          // Strict completion & duplicate sessionId prevention
+          if (session.status !== 'completed') return state;
+          if (state.gameSessions.some((s) => s.sessionId === session.sessionId)) {
+            return state;
+          }
+
+          const nextSessions = [session, ...state.gameSessions].slice(0, 60);
+
+          let nextLeaderboard = [...state.leaderboardEntries];
+          const classObj = state.classes.find((c) => c.id === session.settings.classId);
+
+          if (session.settings.saveToLeaderboard) {
+            const newEntries: LeaderboardEntry[] = [];
+            if (session.mode === 'solo' && session.participants[0]) {
+              const p = session.participants[0];
+              newEntries.push({
+                id: `lb_${session.sessionId}_${p.participantId}`,
+                sessionId: session.sessionId,
+                mode: 'solo',
+                participantName: p.name,
+                avatar: p.avatar,
+                score: p.score,
+                accuracy: p.accuracy,
+                durationSeconds: session.durationSeconds,
+                correctCount: p.correctCount,
+                wrongCount: p.wrongCount,
+                isWinner: true,
+                classId: session.settings.classId,
+                className: classObj?.name,
+                playedAt: session.completedAt,
+                storageMode: session.storageMode,
+              });
+            } else if (session.mode === 'duel' && session.participants.length >= 2) {
+              const [p1, p2] = session.participants;
+              const p1Won = !session.isDraw && p1.score > p2.score;
+              const p2Won = !session.isDraw && p2.score > p1.score;
+              newEntries.push({
+                id: `lb_${session.sessionId}_p1`,
+                sessionId: session.sessionId,
+                mode: 'duel',
+                participantName: p1.name,
+                avatar: p1.avatar,
+                opponentName: p2.name,
+                opponentScore: p2.score,
+                isDraw: session.isDraw,
+                isWinner: p1Won,
+                score: p1.score,
+                accuracy: p1.accuracy,
+                durationSeconds: session.durationSeconds,
+                correctCount: p1.correctCount,
+                wrongCount: p1.wrongCount,
+                classId: session.settings.classId,
+                className: classObj?.name,
+                playedAt: session.completedAt,
+                storageMode: session.storageMode,
+              });
+              newEntries.push({
+                id: `lb_${session.sessionId}_p2`,
+                sessionId: session.sessionId,
+                mode: 'duel',
+                participantName: p2.name,
+                avatar: p2.avatar,
+                opponentName: p1.name,
+                opponentScore: p1.score,
+                isDraw: session.isDraw,
+                isWinner: p2Won,
+                score: p2.score,
+                accuracy: p2.accuracy,
+                durationSeconds: session.durationSeconds,
+                correctCount: p2.correctCount,
+                wrongCount: p2.wrongCount,
+                classId: session.settings.classId,
+                className: classObj?.name,
+                playedAt: session.completedAt,
+                storageMode: session.storageMode,
+              });
+            } else if (session.mode === 'squad' && session.participants.length >= 2) {
+              const [t1, t2] = session.participants;
+              newEntries.push({
+                id: `lb_${session.sessionId}_t1`,
+                sessionId: session.sessionId,
+                mode: 'squad',
+                participantName: t1.teamName || t1.name,
+                teamName: t1.teamName || t1.name,
+                avatar: t1.avatar,
+                opponentName: t2.teamName || t2.name,
+                opponentScore: t2.score,
+                isDraw: session.isDraw,
+                isWinner: !session.isDraw && t1.score > t2.score,
+                score: t1.score,
+                accuracy: t1.accuracy,
+                durationSeconds: session.durationSeconds,
+                correctCount: t1.correctCount,
+                wrongCount: t1.wrongCount,
+                classId: session.settings.classId,
+                className: classObj?.name,
+                playedAt: session.completedAt,
+                storageMode: session.storageMode,
+              });
+              newEntries.push({
+                id: `lb_${session.sessionId}_t2`,
+                sessionId: session.sessionId,
+                mode: 'squad',
+                participantName: t2.teamName || t2.name,
+                teamName: t2.teamName || t2.name,
+                avatar: t2.avatar,
+                opponentName: t1.teamName || t1.name,
+                opponentScore: t1.score,
+                isDraw: session.isDraw,
+                isWinner: !session.isDraw && t2.score > t1.score,
+                score: t2.score,
+                accuracy: t2.accuracy,
+                durationSeconds: session.durationSeconds,
+                correctCount: t2.correctCount,
+                wrongCount: t2.wrongCount,
+                classId: session.settings.classId,
+                className: classObj?.name,
+                playedAt: session.completedAt,
+                storageMode: session.storageMode,
+              });
+            } else if (session.mode === 'squad' && session.participants[0]) {
+              const t1 = session.participants[0];
+              newEntries.push({
+                id: `lb_${session.sessionId}_t1`,
+                sessionId: session.sessionId,
+                mode: 'squad',
+                participantName: t1.teamName || t1.name,
+                teamName: t1.teamName || t1.name,
+                avatar: t1.avatar,
+                isDraw: false,
+                isWinner: true,
+                score: t1.score,
+                accuracy: t1.accuracy,
+                durationSeconds: session.durationSeconds,
+                correctCount: t1.correctCount,
+                wrongCount: t1.wrongCount,
+                classId: session.settings.classId,
+                className: classObj?.name,
+                playedAt: session.completedAt,
+                storageMode: session.storageMode,
+              });
+            }
+            nextLeaderboard = [...newEntries, ...nextLeaderboard].slice(0, 120);
+          }
+
+          let nextBadges = [...state.unlockedBadges];
+          if (session.mode === 'squad' && !nextBadges.includes('teamwork-hero')) {
+            nextBadges.push('teamwork-hero');
+          }
+          const topParticipant = session.participants[0];
+          const starsEarned = topParticipant
+            ? topParticipant.accuracy >= 85
+              ? 3
+              : topParticipant.accuracy >= 60
+                ? 2
+                : 1
+            : 1;
+          const totalPts = topParticipant ? topParticipant.score : 0;
+
+          return {
+            gameSessions: nextSessions,
+            leaderboardEntries: nextLeaderboard,
+            unlockedBadges: nextBadges,
+            totalScore: state.totalScore + totalPts,
+            totalStars: state.totalStars + starsEarned,
+            personalBestScore: Math.max(state.personalBestScore, state.totalScore + totalPts),
+          };
+        }),
+      clearDemoLeaderboard: () =>
+        set({
+          gameSessions: [],
+          leaderboardEntries: [],
+          recentQuestionIds: [],
+        }),
     }),
     {
       name: 'water-cycle-storage-v1',
@@ -446,8 +951,15 @@ export const useAppStore = create<AppState>()(
         isMuted: state.isMuted,
         activeMode: state.activeMode,
         soloPlayer: state.soloPlayer,
+        soloAvatar: state.soloAvatar,
         duelPlayers: state.duelPlayers,
+        duelAvatars: state.duelAvatars,
         squadTeam: state.squadTeam,
+        squadTeamsConfig: state.squadTeamsConfig,
+        gameSettings: state.gameSettings,
+        recentQuestionIds: state.recentQuestionIds,
+        gameSessions: state.gameSessions,
+        leaderboardEntries: state.leaderboardEntries,
         completedMaterials: state.completedMaterials,
         exploredRegions: state.exploredRegions,
         completedMissions: state.completedMissions,

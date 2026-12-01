@@ -21,8 +21,9 @@ import { ArrangeGame } from '../features/games/ArrangeGame';
 import { MatchGame } from '../features/games/MatchGame';
 import { BuildGame } from '../features/games/BuildGame';
 import { SaveAquaGame } from '../features/games/SaveAquaGame';
-import { GameMode } from '../types';
+import { GameMode, GameResultRecord } from '../types';
 import { audioService } from '../services/audioService';
+import { saveGameSessionAndLeaderboardToFirestore } from '../services/firebase';
 
 interface SmartboardQuestion {
   prompt: string;
@@ -76,7 +77,26 @@ export function ClassroomModePage() {
     isMuted,
     toggleMute,
     updateSessionStatus,
+    teacher,
+    classes,
+    markSessionSyncedToFirestore,
   } = useAppStore();
+
+  const handleClassroomGameFinish = async (res: GameResultRecord) => {
+    if (teacher && !teacher.isDemo) {
+      const latestSession = useAppStore
+        .getState()
+        .gameSessions.find((s) => s.sessionId === res.id);
+      if (latestSession) {
+        const cls = classes.find((c) => c.id === latestSession.settings.classId);
+        const synced = await saveGameSessionAndLeaderboardToFirestore(latestSession, cls?.name);
+        if (synced.synced) {
+          markSessionSyncedToFirestore(latestSession.sessionId);
+        }
+      }
+    }
+    navigate(`/results/${res.id}`);
+  };
 
   const currentSession = sessions.find((s) => s.sessionCode === sessionCode);
   const [status, setStatus] = useState<'waiting' | 'active' | 'paused'>(
@@ -428,25 +448,25 @@ export function ClassroomModePage() {
           {activeActivity.id === 'arrange' && (
             <ArrangeGame
               key={`arr-${resetKey}`}
-              onFinish={(res) => navigate(`/results/${res.id}`)}
+              onFinish={handleClassroomGameFinish}
             />
           )}
           {activeActivity.id === 'match' && (
             <MatchGame
               key={`mat-${resetKey}`}
-              onFinish={(res) => navigate(`/results/${res.id}`)}
+              onFinish={handleClassroomGameFinish}
             />
           )}
           {activeActivity.id === 'build' && (
             <BuildGame
               key={`bld-${resetKey}`}
-              onFinish={(res) => navigate(`/results/${res.id}`)}
+              onFinish={handleClassroomGameFinish}
             />
           )}
           {activeActivity.id === 'save-aqua' && (
             <SaveAquaGame
               key={`sav-${resetKey}`}
-              onFinish={(res) => navigate(`/results/${res.id}`)}
+              onFinish={handleClassroomGameFinish}
             />
           )}
           {activeActivity.id === 'simulator' && (

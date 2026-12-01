@@ -9,6 +9,7 @@ import { SaveAquaGame } from '../features/games/SaveAquaGame';
 import { useAppStore } from '../store/useAppStore';
 import { GameResultRecord } from '../types';
 import { audioService } from '../services/audioService';
+import { saveGameSessionAndLeaderboardToFirestore } from '../services/firebase';
 
 type MiniGameKey = 'arrange' | 'match' | 'build' | 'save-aqua';
 
@@ -46,10 +47,22 @@ const GAMES_META: {
 
 export function MiniGamesPage() {
   const navigate = useNavigate();
-  const { completedGames } = useAppStore();
+  const { completedGames, teacher, classes, markSessionSyncedToFirestore } = useAppStore();
   const [activeGame, setActiveGame] = useState<MiniGameKey>('arrange');
 
-  const handleFinish = (record: GameResultRecord) => {
+  const handleFinish = async (record: GameResultRecord) => {
+    if (teacher && !teacher.isDemo) {
+      const latestSession = useAppStore
+        .getState()
+        .gameSessions.find((s) => s.sessionId === record.id);
+      if (latestSession) {
+        const cls = classes.find((c) => c.id === latestSession.settings.classId);
+        const res = await saveGameSessionAndLeaderboardToFirestore(latestSession, cls?.name);
+        if (res.synced) {
+          markSessionSyncedToFirestore(latestSession.sessionId);
+        }
+      }
+    }
     navigate(`/results/${record.id}`);
   };
 

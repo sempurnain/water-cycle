@@ -224,3 +224,157 @@ export interface ClassroomSession {
   createdAt: string;
   isDemo?: boolean;
 }
+
+export type ChallengeType =
+  | 'quick-quiz'
+  | 'drag-cycle'
+  | 'match-process'
+  | 'true-false'
+  | 'sequence-puzzle'
+  | 'find-process'
+  | 'mystery-wheel'
+  | 'build-world';
+
+export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
+
+export type WaterCycleTopic =
+  | 'Evaporasi'
+  | 'Kondensasi'
+  | 'Presipitasi'
+  | 'Pengumpulan'
+  | 'Transpirasi';
+
+export type GameAvatarId = 'aqua' | 'sunny' | 'cloudy' | 'rainy' | 'flora';
+
+export interface ArenaMetadata {
+  id: RegionId;
+  name: string;
+  indonesianName: string;
+  topic: WaterCycleTopic;
+  stage: WaterCycleStage;
+  accentColor: string;
+  bgGradient: string;
+  imageUrl: string;
+  tagline: string;
+}
+
+export interface RichGameQuestion {
+  id: string;
+  prompt: string;
+  category: WaterCycleTopic;
+  indicator: string;
+  difficulty: QuestionDifficulty;
+  challengeType: ChallengeType;
+  arenaId: RegionId;
+  options: string[];
+  correctAnswer: string;
+  explanation: string;
+  points: number;
+  timeLimitSeconds: number;
+  imageRef: string;
+  // Specialized interactive challenge payloads
+  sequenceItems?: string[];
+  matchPairs?: { left: string; right: string }[];
+  hotspotTarget?: WaterCycleStage;
+  buildRequiredParts?: string[];
+  wheelSegmentLabel?: string;
+}
+
+export interface GameSessionSettings {
+  questionCount: 5 | 10 | 15;
+  difficulty: QuestionDifficulty | 'progressive' | 'all';
+  topics: WaterCycleTopic[];
+  challengeTypes: ChallengeType[];
+  timeLimitSeconds: 15 | 20 | 30;
+  arenaMode: 'random' | RegionId;
+  shuffleQuestions: boolean;
+  duelSimultaneous: boolean;
+  squadTeam1Name: string;
+  squadTeam2Name: string;
+  squadMemberCount: 3 | 4 | 5;
+  enableTieBreaker: boolean;
+  saveToLeaderboard: boolean;
+  classId?: string;
+}
+
+export interface SquadPlayerConfig {
+  id: string;
+  name: string;
+  avatar: GameAvatarId;
+}
+
+export interface GameParticipantResult {
+  participantId: string;
+  name: string;
+  avatar: GameAvatarId;
+  teamName?: string;
+  roleSummary?: string;
+  members?: { name: string; role: SquadRole; scoreContributed: number }[];
+  score: number;
+  speedBonus: number;
+  specialBonus: number;
+  collaborationBonus: number;
+  correctCount: number;
+  wrongCount: number;
+  totalAnswered: number;
+  accuracy: number;
+  totalTimeMs: number;
+}
+
+export interface GameAnswerRecord {
+  round: number;
+  participantId: string;
+  participantName: string;
+  questionId: string;
+  prompt: string;
+  category: WaterCycleTopic;
+  challengeType: ChallengeType;
+  selectedAnswer: string;
+  correctAnswer: string;
+  isCorrect: boolean;
+  pointsEarned: number;
+  responseTimeMs: number;
+  explanation: string;
+}
+
+export interface GameSessionRecord {
+  sessionId: string;
+  mode: GameMode;
+  status: 'in_progress' | 'completed';
+  arenaId: RegionId;
+  startedAt: string;
+  completedAt: string;
+  durationSeconds: number;
+  settings: GameSessionSettings;
+  participants: GameParticipantResult[];
+  answers: GameAnswerRecord[];
+  winnerName?: string;
+  isDraw?: boolean;
+  masteredTopics: WaterCycleTopic[];
+  reviewTopics: WaterCycleTopic[];
+  storageMode: 'demo-local' | 'firestore';
+  syncedToFirestore?: boolean;
+  adjustmentNotice?: string;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  sessionId: string;
+  mode: GameMode;
+  participantName: string;
+  avatar: GameAvatarId;
+  teamName?: string;
+  opponentName?: string;
+  opponentScore?: number;
+  isDraw?: boolean;
+  isWinner?: boolean;
+  score: number;
+  accuracy: number;
+  durationSeconds: number;
+  correctCount: number;
+  wrongCount: number;
+  classId?: string;
+  className?: string;
+  playedAt: string;
+  storageMode: 'demo-local' | 'firestore';
+}

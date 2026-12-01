@@ -7,6 +7,7 @@
 4. **Terminal State Locking**: Once a `ClassroomSession` reaches `status == 'completed'`, no further updates are permitted.
 5. **Relational Integrity**: On create, `students.classId` must reference an existing `/classes/{classId}` document owned by the same teacher (`teacherId`), and `session_participants.sessionId` must reference an existing `/sessions/{sessionId}` document owned by the same teacher.
 6. **Strict Payload Boundaries**: Every collection enforces `keys().hasAll(...) && keys().hasOnly(...)` and bounded string/array sizes to prevent shadow fields and payload bloat.
+7. **Leaderboard Integrity & Public Display**: `game_sessions` and `leaderboard_entries` contain zero PII (no emails/phones), enforce verified teacher write ownership (`teacherId == request.auth.uid && request.auth.token.email_verified == true`), remain immutable once completed (`allow update: if false`), and permit read queries only on records marked `isPublic == true` or owned by `request.auth.uid`.
 
 ## 2. Dirty Dozen Adversarial Payloads (Expected: PERMISSION_DENIED)
 1. **Shadow Field Injection on Class Create**: `{ teacherId, name: "5A", grade: "5", academicYear: "2026", studentCount: 0, createdAt: serverTimestamp, updatedAt: serverTimestamp, isAdmin: true }`

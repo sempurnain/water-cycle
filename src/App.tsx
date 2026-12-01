@@ -11,6 +11,9 @@ import { LearningCenterPage } from './pages/LearningCenterPage';
 import { MaterialsPage } from './pages/MaterialsPage';
 import { ExploreWorldPage } from './pages/ExploreWorldPage';
 import { MiniGamesPage } from './pages/MiniGamesPage';
+import { GameCenterPage } from './pages/GameCenterPage';
+import { AdventurePlayPage } from './pages/AdventurePlayPage';
+import { LeaderboardPage } from './pages/LeaderboardPage';
 import { SimulatorPage } from './pages/SimulatorPage';
 import { MissionsPage } from './pages/MissionsPage';
 import { EvaluationPage } from './pages/EvaluationPage';
@@ -28,6 +31,8 @@ import {
   fetchTeacherClasses,
   fetchTeacherSessions,
   fetchTeacherStudents,
+  subscribePublicGameSessions,
+  subscribePublicLeaderboard,
   subscribeTeacherAuth,
   testFirestoreConnection,
 } from './services/firebase';
@@ -35,10 +40,42 @@ import { useAppStore } from './store/useAppStore';
 
 function AppShell() {
   const location = useLocation();
-  const { setTeacherAuth, setClasses, setStudents, setSessions } = useAppStore();
+  const {
+    setTeacherAuth,
+    setClasses,
+    setStudents,
+    setSessions,
+    setFirebaseLeaderboardEntries,
+    setFirebaseGameSessions,
+    setFirebaseLeaderboardStatus,
+  } = useAppStore();
 
   useEffect(() => {
     testFirestoreConnection();
+    setFirebaseLeaderboardStatus('connecting');
+
+    const unsubLeaderboard = subscribePublicLeaderboard(
+      (entries) => {
+        setFirebaseLeaderboardEntries(entries);
+      },
+      (errType) => {
+        setFirebaseLeaderboardStatus(
+          errType === 'permission-denied' ? 'permission-error' : 'offline',
+        );
+      },
+    );
+
+    const unsubGameSessions = subscribePublicGameSessions(
+      (sessionsList) => {
+        setFirebaseGameSessions(sessionsList);
+      },
+      (errType) => {
+        setFirebaseLeaderboardStatus(
+          errType === 'permission-denied' ? 'permission-error' : 'offline',
+        );
+      },
+    );
+
     const unsub = subscribeTeacherAuth(async (user) => {
       if (user && user.emailVerified) {
         setTeacherAuth(
@@ -65,8 +102,20 @@ function AppShell() {
         }
       }
     });
-    return () => unsub();
-  }, [setTeacherAuth, setClasses, setStudents, setSessions]);
+    return () => {
+      unsubLeaderboard();
+      unsubGameSessions();
+      unsub();
+    };
+  }, [
+    setTeacherAuth,
+    setClasses,
+    setStudents,
+    setSessions,
+    setFirebaseLeaderboardEntries,
+    setFirebaseGameSessions,
+    setFirebaseLeaderboardStatus,
+  ]);
 
   useEffect(() => {
     if (location.hash) {
@@ -100,7 +149,10 @@ function AppShell() {
           <Route path="/learn" element={<LearningCenterPage />} />
           <Route path="/learn/materials" element={<MaterialsPage />} />
           <Route path="/learn/explore" element={<ExploreWorldPage />} />
-          <Route path="/learn/games" element={<MiniGamesPage />} />
+          <Route path="/learn/games" element={<GameCenterPage />} />
+          <Route path="/learn/classic-games" element={<MiniGamesPage />} />
+          <Route path="/play/arena" element={<AdventurePlayPage />} />
+          <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/learn/simulator" element={<SimulatorPage />} />
           <Route path="/learn/missions" element={<MissionsPage />} />
           <Route path="/learn/evaluation" element={<EvaluationPage />} />

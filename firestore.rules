@@ -10,7 +10,7 @@ service cloud.firestore {
 
     // Reusable security primitives
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email_verified == true;
     }
 
     function isValidId(id) {
@@ -152,6 +152,55 @@ service cloud.firestore {
         && data.explanation is string && data.explanation.size() >= 3 && data.explanation.size() <= 400
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidGameSession(data) {
+      return data.keys().hasAll(['teacherId', 'sessionId', 'mode', 'arenaId', 'durationSeconds', 'winnerName', 'isDraw', 'isPublic', 'participantNames', 'participantScores', 'completedAt', 'createdAt'])
+        && data.keys().hasOnly(['teacherId', 'sessionId', 'mode', 'arenaId', 'classId', 'durationSeconds', 'winnerName', 'isDraw', 'isPublic', 'participantNames', 'participantScores', 'masteredTopics', 'reviewTopics', 'completedAt', 'createdAt'])
+        && isValidId(data.teacherId)
+        && data.teacherId == request.auth.uid
+        && isValidId(data.sessionId)
+        && data.mode in ['solo', 'duel', 'squad']
+        && data.arenaId is string && data.arenaId.size() >= 1 && data.arenaId.size() <= 60
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.winnerName is string && data.winnerName.size() >= 1 && data.winnerName.size() <= 80
+        && data.isDraw is bool
+        && data.isPublic is bool
+        && data.participantNames is list && data.participantNames.size() >= 1 && data.participantNames.size() <= 4
+        && data.participantNames[0] is string && data.participantNames[0].size() >= 1 && data.participantNames[0].size() <= 80
+        && data.participantScores is list && data.participantScores.size() >= 1 && data.participantScores.size() <= 4
+        && data.participantScores[0] is int && data.participantScores[0] >= 0 && data.participantScores[0] <= 1000000
+        && (!('classId' in data) || (data.classId is string && data.classId.size() <= 128))
+        && (!('masteredTopics' in data) || (data.masteredTopics is list && data.masteredTopics.size() <= 10))
+        && (!('reviewTopics' in data) || (data.reviewTopics is list && data.reviewTopics.size() <= 10))
+        && data.completedAt is string && data.completedAt.size() >= 4 && data.completedAt.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll(['teacherId', 'sessionId', 'mode', 'participantName', 'avatar', 'isDraw', 'isWinner', 'isPublic', 'score', 'accuracy', 'durationSeconds', 'correctCount', 'wrongCount', 'playedAt', 'createdAt'])
+        && data.keys().hasOnly(['teacherId', 'sessionId', 'mode', 'participantName', 'avatar', 'teamName', 'opponentName', 'opponentScore', 'isDraw', 'isWinner', 'isPublic', 'score', 'accuracy', 'durationSeconds', 'correctCount', 'wrongCount', 'classId', 'className', 'playedAt', 'createdAt'])
+        && isValidId(data.teacherId)
+        && data.teacherId == request.auth.uid
+        && isValidId(data.sessionId)
+        && data.mode in ['solo', 'duel', 'squad']
+        && data.participantName is string && data.participantName.size() >= 1 && data.participantName.size() <= 80
+        && data.avatar in ['aqua', 'sunny', 'cloudy', 'rainy', 'flora']
+        && (!('teamName' in data) || (data.teamName is string && data.teamName.size() <= 80))
+        && (!('opponentName' in data) || (data.opponentName is string && data.opponentName.size() <= 80))
+        && (!('opponentScore' in data) || (data.opponentScore is int && data.opponentScore >= 0 && data.opponentScore <= 1000000))
+        && data.isDraw is bool
+        && data.isWinner is bool
+        && data.isPublic is bool
+        && data.score is int && data.score >= 0 && data.score <= 1000000
+        && data.accuracy is int && data.accuracy >= 0 && data.accuracy <= 100
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 500
+        && data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 500
+        && (!('classId' in data) || (data.classId is string && data.classId.size() <= 128))
+        && (!('className' in data) || (data.className is string && data.className.size() <= 120))
+        && data.playedAt is string && data.playedAt.size() >= 4 && data.playedAt.size() <= 40
+        && data.createdAt is timestamp;
     }
 
     match /teachers/{teacherId} {
@@ -307,6 +356,26 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'topic', 'prompt', 'options', 'correctAnswer', 'explanation', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(questionId) && existing().teacherId == request.auth.uid;
+    }
+
+    match /game_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (existing().isPublic == true || (isSignedIn() && existing().teacherId == request.auth.uid));
+      allow list: if existing().isPublic == true || (isSignedIn() && existing().teacherId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(sessionId)
+        && isValidGameSession(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(sessionId) && existing().teacherId == request.auth.uid;
+    }
+
+    match /leaderboard_entries/{entryId} {
+      allow get: if isValidId(entryId) && (existing().isPublic == true || (isSignedIn() && existing().teacherId == request.auth.uid));
+      allow list: if existing().isPublic == true || (isSignedIn() && existing().teacherId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(entryId)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(entryId) && existing().teacherId == request.auth.uid;
     }
   }
 }

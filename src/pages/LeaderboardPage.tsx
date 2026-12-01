@@ -1,0 +1,701 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Trophy,
+  Medal,
+  Search,
+  Swords,
+  Users,
+  User,
+  GraduationCap,
+  Clock,
+  CheckCircle2,
+  Trash2,
+  Play,
+  AlertTriangle,
+  Cloud,
+  RefreshCw,
+} from 'lucide-react';
+import { useAppStore } from '../store/useAppStore';
+import { GameMode, GameSessionRecord, LeaderboardEntry } from '../types';
+import { formatDurationCompact, sortLeaderboardEntries } from '../engine/questionEngine';
+import { AvatarBadge } from '../components/adventure/AvatarBadge';
+import { audioService } from '../services/audioService';
+import { saveGameSessionAndLeaderboardToFirestore } from '../services/firebase';
+
+type LeaderboardTab = 'solo' | 'duel' | 'squad' | 'classroom';
+type TimeFilter = 'all' | 'today' | 'week';
+
+export function LeaderboardPage() {
+  const {
+    leaderboardEntries,
+    firebaseLeaderboardEntries,
+    firebaseGameSessions,
+    firebaseLeaderboardStatus,
+    gameSessions,
+    classes,
+    teacher,
+    markSessionSyncedToFirestore,
+    clearDemoLeaderboard,
+  } = useAppStore();
+
+  const [activeTab, setActiveTab] = useState<LeaderboardTab>('solo');
+  const [modeFilter, setModeFilter] = useState<'all' | GameMode>('all');
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedClassId, setSelectedClassId] = useState<string>('all');
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [syncingLocal, setSyncingLocal] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  const mergedEntries = useMemo(() => {
+    const map = new Map<string, LeaderboardEntry>();
+    firebaseLeaderboardEntries.forEach((entry) => {
+      const key = `${entry.sessionId}::${entry.mode}::${entry.participantName.toLowerCase()}`;
+      map.set(key, entry);
+    });
+    leaderboardEntries.forEach((entry) => {
+      const key = `${entry.sessionId}::${entry.mode}::${entry.participantName.toLowerCase()}`;
+      if (!map.has(key)) {
+        map.set(key, entry);
+      }
+    });
+    return Array.from(map.values());
+  }, [firebaseLeaderboardEntries, leaderboardEntries]);
+
+  const mergedSessions = useMemo(() => {
+    const entryLookup = new Map<string, LeaderboardEntry>();
+    mergedEntries.forEach((e) => {
+      entryLookup.set(`${e.sessionId}::${e.participantName.toLowerCase()}`, e);
+    });
+
+    const map = new Map<string, GameSessionRecord>();
+    gameSessions.forEach((s) => {
+      map.set(s.sessionId, s);
+    });
+    firebaseGameSessions.forEach((remoteSess) => {
+      if (!map.has(remoteSess.sessionId)) {
+        const enrichedParticipants = remoteSess.participants.map((p) => {
+          const matched = entryLookup.get(
+            `${remoteSess.sessionId}::${(p.teamName || p.name).toLowerCase()}`,
+          );
+          if (!matched) return p;
+          return {
+            ...p,
+            avatar: matched.avatar,
+            accuracy: matched.accuracy,
+            correctCount: matched.correctCount,
+            wrongCount: matched.wrongCount,
+          };
+        });
+        map.set(remoteSess.sessionId, {
+          ...remoteSess,
+          participants: enrichedParticipants,
+        });
+      }
+    });
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime(),
+    );
+  }, [gameSessions, firebaseGameSessions, mergedEntries]);
+
+  const unsyncedLocalSessions = useMemo(
+    () => gameSessions.filter((s) => s.status === 'completed' && !s.syncedToFirestore),
+    [gameSessions],
+  );
+
+  const handleSyncLocalToFirebase = async () => {
+    if (!teacher || teacher.isDemo || unsyncedLocalSessions.length === 0) return;
+    audioService.playClick();
+    setSyncingLocal(true);
+    setSyncNotice(null);
+    let successCount = 0;
+    for (const sess of unsyncedLocalSessions) {
+      const cls = classes.find((c) => c.id === sess.settings.classId);
+      const res = await saveGameSessionAndLeaderboardToFirestore(sess, cls?.name);
+      if (res.synced) {
+        markSessionSyncedToFirestore(sess.sessionId);
+        successCount += 1;
+      }
+    }
+    setSyncingLocal(false);
+    setSyncNotice(
+      successCount > 0
+        ? `${successCount} sesi permainan berhasil disinkronkan ke Firebase Firestore.`
+        : 'Gagal menyinkronkan ke Firebase. Pastikan Firestore & aturan keamanan sudah aktif.',
+    );
+  };
+
+  const filteredEntries = useMemo(() => {
+    const now = Date.now();
+    const oneDayMs = 24 * 60 * 60 * 1000;
+    const sevenDaysMs = 7 * oneDayMs;
+    const q = searchQuery.trim().toLowerCase();
+
+    return sortLeaderboardEntries(
+      mergedEntries.filter((entry) => {
+        if (modeFilter !== 'all' && entry.mode !== modeFilter) return false;
+        if (selectedClassId !== 'all' && entry.classId !== selectedClassId) return false;
+
+        const playedMs = new Date(entry.playedAt).getTime();
+        if (timeFilter === 'today') {
+          const todayStr = new Date().toDateString();
+          if (new Date(entry.playedAt).toDateString() !== todayStr) return false;
+        } else if (timeFilter === 'week') {
+          if (now - playedMs > sevenDaysMs) return false;
+        }
+
+        if (q) {
+          const hay = `${entry.participantName} ${entry.teamName || ''} ${entry.opponentName || ''} ${entry.className || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }),
+    );
+  }, [mergedEntries, modeFilter, selectedClassId, timeFilter, searchQuery]);
+
+  const soloEntries = useMemo(
+    () => filteredEntries.filter((e) => e.mode === 'solo'),
+    [filteredEntries],
+  );
+  const squadEntries = useMemo(
+    () => filteredEntries.filter((e) => e.mode === 'squad'),
+    [filteredEntries],
+  );
+
+  // Completed Duel Sessions
+  const duelSessions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return mergedSessions.filter((s) => {
+      if (s.status !== 'completed' || s.mode !== 'duel') return false;
+      if (selectedClassId !== 'all' && s.settings.classId !== selectedClassId) return false;
+      if (q) {
+        const names = s.participants.map((p) => p.name.toLowerCase()).join(' ');
+        if (!names.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [mergedSessions, searchQuery, selectedClassId]);
+
+  // Classroom Championship Analytics
+  const classroomAnalytics = useMemo(() => {
+    const relevantSessions = mergedSessions.filter(
+      (s) =>
+        s.status === 'completed' &&
+        (selectedClassId === 'all' || s.settings.classId === selectedClassId),
+    );
+    const relevantEntries = filteredEntries;
+
+    const topScorer = relevantEntries[0] || null;
+    const bestSquad = sortLeaderboardEntries(
+      relevantEntries.filter((e) => e.mode === 'squad'),
+    )[0] || null;
+    const highestAccuracy = [...relevantEntries].sort(
+      (a, b) => b.accuracy - a.accuracy || b.score - a.score,
+    )[0] || null;
+
+    // Topic error breakdown across completed answers
+    const topicMissCount: Record<string, { wrong: number; total: number }> = {};
+    relevantSessions.forEach((sess) => {
+      sess.answers.forEach((ans) => {
+        if (!topicMissCount[ans.category]) {
+          topicMissCount[ans.category] = { wrong: 0, total: 0 };
+        }
+        topicMissCount[ans.category].total += 1;
+        if (!ans.isCorrect) topicMissCount[ans.category].wrong += 1;
+      });
+    });
+    const mostMissedTopic = Object.entries(topicMissCount)
+      .filter(([, st]) => st.wrong > 0)
+      .sort((a, b) => b[1].wrong / b[1].total - a[1].wrong / a[1].total)[0];
+
+    return {
+      totalSessions: relevantSessions.length,
+      topScorer,
+      bestSquad,
+      highestAccuracy,
+      mostMissedTopic: mostMissedTopic
+        ? `${mostMissedTopic[0]} (${mostMissedTopic[1].wrong} salah dari ${mostMissedTopic[1].total})`
+        : 'Belum ada kesalahan tercatat',
+    };
+  }, [mergedSessions, filteredEntries, selectedClassId]);
+
+  const handleTabChange = (tab: LeaderboardTab) => {
+    audioService.playClick();
+    setActiveTab(tab);
+    if (tab === 'solo') setModeFilter('solo');
+    else if (tab === 'duel') setModeFilter('duel');
+    else if (tab === 'squad') setModeFilter('squad');
+    else setModeFilter('all');
+  };
+
+  const firebaseBadgeText =
+    firebaseLeaderboardStatus === 'connected'
+      ? teacher && !teacher.isDemo
+        ? 'Firebase Firestore Aktif · Sync Real-Time (Solo, Duo, Group)'
+        : 'Leaderboard Publik Firebase Aktif · Login Guru untuk Simpan Cloud'
+      : firebaseLeaderboardStatus === 'permission-error'
+        ? 'Aturan Firestore Belum Aktif · Menampilkan Data Lokal'
+        : 'Menghubungkan ke Firebase Firestore...';
+
+  return (
+    <div className="min-h-[calc(100vh-4rem)] bg-[#F4F7FA] py-8 sm:py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        {/* HEADER */}
+        <div className="bg-gradient-to-r from-[#0F4C7A] via-[#1677B8] to-[#2B8AC4] rounded-3xl p-6 sm:p-8 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-md">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-white/15 border border-white/25 text-xs font-extrabold">
+              <Trophy className="w-4 h-4 text-[#F4C85A]" />
+              <span>WHO WILL BE THE WATER CHAMPION?</span>
+            </div>
+            <h1 className="font-hero text-3xl sm:text-5xl font-bold tracking-wide">
+              WATER CYCLE LEADERBOARD
+            </h1>
+            <p className="text-xs sm:text-sm text-white/85 max-w-2xl">
+              Peringkat otomatis Solo, Duo, dan Group/Squad terintegrasi real-time dengan Firebase Firestore (Skor Tertinggi → Akurasi → Waktu Tercepat).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 border border-white/25 text-xs font-bold">
+              <Cloud className="w-4 h-4 text-[#F4C85A]" />
+              <span>{firebaseBadgeText}</span>
+            </span>
+            {teacher && !teacher.isDemo && unsyncedLocalSessions.length > 0 && (
+              <button
+                type="button"
+                disabled={syncingLocal}
+                onClick={handleSyncLocalToFirebase}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#1677B8] font-display font-extrabold text-xs sm:text-sm hover:bg-[#E8F6FE] cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 ${syncingLocal ? 'animate-spin' : ''}`} />
+                <span>
+                  {syncingLocal
+                    ? 'Menyinkronkan...'
+                    : `Sinkronkan ke Firebase (${unsyncedLocalSessions.length})`}
+                </span>
+              </button>
+            )}
+            <Link
+              to="/learn/games"
+              onClick={() => audioService.playClick()}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#F4C85A] text-[#24394D] font-display font-extrabold text-sm hover:bg-[#e5b848]"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>Main Lagi</span>
+            </Link>
+          </div>
+        </div>
+
+        {syncNotice && (
+          <div className="bg-white rounded-2xl px-4 py-3 border border-[#70C8E8] text-xs sm:text-sm font-bold text-[#1677B8]">
+            {syncNotice}
+          </div>
+        )}
+
+        {/* TABS & FILTER BAR */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#24394D]/12 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  { id: 'solo', label: 'Solo Ranking', icon: User },
+                  { id: 'duel', label: 'Duo Matches', icon: Swords },
+                  { id: 'squad', label: 'Group / Squad Ranking', icon: Users },
+                  { id: 'classroom', label: 'Classroom Championship', icon: GraduationCap },
+                ] as const
+              ).map((t) => {
+                const Icon = t.icon;
+                const active = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handleTabChange(t.id)}
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-display font-extrabold transition-colors cursor-pointer min-h-[44px] ${
+                      active
+                        ? 'bg-[#1677B8] text-white'
+                        : 'bg-[#F4F7FA] text-[#24394D] hover:bg-[#E3F4FC]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {leaderboardEntries.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Bersihkan Data Lokal</span>
+              </button>
+            )}
+          </div>
+
+          {/* Search & Period Filters */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#24394D]/10">
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#24394D]/45 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama siswa atau tim..."
+                className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-[#F4F7FA] border border-[#24394D]/15 text-xs sm:text-sm font-semibold focus:outline-none focus:border-[#1677B8]"
+              />
+            </div>
+
+            <select
+              value={timeFilter}
+              onChange={(e) => setTimeFilter(e.target.value as TimeFilter)}
+              className="px-3.5 py-2.5 rounded-xl bg-[#F4F7FA] border border-[#24394D]/15 text-xs sm:text-sm font-bold text-[#24394D]"
+            >
+              <option value="all">Semua Waktu</option>
+              <option value="today">Hari Ini</option>
+              <option value="week">Minggu Ini (7 Hari)</option>
+            </select>
+
+            <select
+              value={modeFilter}
+              onChange={(e) => setModeFilter(e.target.value as 'all' | GameMode)}
+              className="px-3.5 py-2.5 rounded-xl bg-[#F4F7FA] border border-[#24394D]/15 text-xs sm:text-sm font-bold text-[#24394D]"
+            >
+              <option value="all">Semua Mode</option>
+              <option value="solo">Solo Adventure</option>
+              <option value="duel">Duo Battle</option>
+              <option value="squad">Group / Squad Mission</option>
+            </select>
+
+            <select
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl bg-[#F4F7FA] border border-[#24394D]/15 text-xs sm:text-sm font-bold text-[#24394D]"
+            >
+              <option value="all">Semua Kelas</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* EMPTY STATE */}
+        {mergedEntries.length === 0 ? (
+          <div className="bg-white rounded-3xl p-10 border border-[#24394D]/10 text-center space-y-4">
+            <Trophy className="w-12 h-12 text-[#F4C85A] mx-auto" />
+            <h2 className="font-display text-2xl font-extrabold text-[#24394D]">
+              Belum Ada Juara di Leaderboard
+            </h2>
+            <p className="text-sm text-[#24394D]/75 max-w-md mx-auto">
+              Selesaikan satu sesi permainan di mode Solo Adventure, Duo Battle, atau Group / Squad Mission untuk mencatat skor resmi di papan peringkat!
+            </p>
+            <Link
+              to="/learn/games"
+              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#1677B8] text-white font-display font-bold text-sm hover:bg-[#126298]"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>Buka Game Center</span>
+            </Link>
+          </div>
+        ) : (
+          <>
+            {/* ================= TAB: SOLO & SQUAD PODIUM + TABLE ================= */}
+            {(activeTab === 'solo' || activeTab === 'squad') && (
+              <div className="space-y-6">
+                {(() => {
+                  const list = activeTab === 'solo' ? soloEntries : squadEntries;
+                  if (list.length === 0) {
+                    return (
+                      <div className="bg-white rounded-2xl p-8 text-center text-sm font-semibold text-[#24394D]/70 border border-[#24394D]/10">
+                        Belum ada data {activeTab === 'solo' ? 'Solo Adventure' : 'Squad Mission'} sesuai filter saat ini.
+                      </div>
+                    );
+                  }
+                  const top3 = list.slice(0, 3);
+                  const podiumColors = [
+                    'bg-gradient-to-b from-[#FFF4CC] to-white border-[#F4C85A]',
+                    'bg-gradient-to-b from-[#F0F4F8] to-white border-[#94A3B8]',
+                    'bg-gradient-to-b from-[#FDECE2] to-white border-[#D9824C]',
+                  ];
+                  const rankLabels = ['JUARA 1 · EMAS', 'JUARA 2 · PERAK', 'JUARA 3 · PERUNGGU'];
+
+                  return (
+                    <>
+                      {/* TOP 3 PODIUM */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {top3.map((entry, idx) => (
+                          <div
+                            key={entry.id}
+                            className={`rounded-2xl p-5 border-2 shadow-sm flex items-center gap-4 ${podiumColors[idx]}`}
+                          >
+                            <AvatarBadge avatar={entry.avatar} size="lg" />
+                            <div className="min-w-0 flex-1">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#1677B8]">
+                                <Medal className="w-3.5 h-3.5 text-[#D98A00]" />
+                                {rankLabels[idx]}
+                              </span>
+                              <h3 className="font-display text-lg font-extrabold text-[#24394D] truncate">
+                                {entry.participantName}
+                              </h3>
+                              <p className="font-display text-2xl font-extrabold text-[#1677B8] tabular-nums">
+                                {entry.score} Poin
+                              </p>
+                              <p className="text-xs font-semibold text-[#24394D]/70">
+                                Akurasi {entry.accuracy}% · {formatDurationCompact(entry.durationSeconds)}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* FULL RANKED TABLE */}
+                      <div className="bg-white rounded-2xl border border-[#24394D]/12 overflow-hidden">
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-sm">
+                            <thead className="bg-[#F4F7FA] text-xs font-extrabold text-[#24394D]/75 border-b border-[#24394D]/10">
+                              <tr>
+                                <th className="px-4 py-3">Peringkat</th>
+                                <th className="px-4 py-3">{activeTab === 'solo' ? 'Nama Siswa' : 'Nama Tim'}</th>
+                                <th className="px-4 py-3">Skor</th>
+                                <th className="px-4 py-3">Akurasi</th>
+                                <th className="px-4 py-3">Benar/Salah</th>
+                                <th className="px-4 py-3">Waktu</th>
+                                <th className="px-4 py-3">Tanggal</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#24394D]/10">
+                              {list.map((entry, idx) => (
+                                <tr key={entry.id} className="hover:bg-[#F7FBFF]">
+                                  <td className="px-4 py-3 font-display font-extrabold text-[#1677B8]">
+                                    #{idx + 1}
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <div className="flex items-center gap-2.5">
+                                      <AvatarBadge avatar={entry.avatar} size="sm" />
+                                      <div>
+                                        <p className="font-bold text-[#24394D]">{entry.participantName}</p>
+                                        {entry.className && (
+                                          <p className="text-[11px] text-[#24394D]/60">{entry.className}</p>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3 font-display font-extrabold text-[#24394D] tabular-nums">
+                                    {entry.score}
+                                  </td>
+                                  <td className="px-4 py-3 font-bold text-[#4F8A47] tabular-nums">
+                                    {entry.accuracy}%
+                                  </td>
+                                  <td className="px-4 py-3 text-xs font-semibold tabular-nums">
+                                    {entry.correctCount} / {entry.wrongCount}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs font-semibold text-[#24394D]/75 tabular-nums">
+                                    {formatDurationCompact(entry.durationSeconds)}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-[#24394D]/65">
+                                    {new Date(entry.playedAt).toLocaleDateString('id-ID')}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* ================= TAB: DUO MATCHES ================= */}
+            {activeTab === 'duel' && (
+              <div className="space-y-4">
+                {duelSessions.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-8 text-center text-sm font-semibold text-[#24394D]/70 border border-[#24394D]/10">
+                    Belum ada riwayat pertandingan Duo Battle yang tuntas.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {duelSessions.map((sess) => {
+                      const [p1, p2] = sess.participants;
+                      if (!p1 || !p2) return null;
+                      return (
+                        <div
+                          key={sess.sessionId}
+                          className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-3"
+                        >
+                          <div className="flex items-center justify-between text-xs font-bold text-[#24394D]/65">
+                            <span>{new Date(sess.completedAt).toLocaleString('id-ID')}</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5" />
+                              {formatDurationCompact(sess.durationSeconds)}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-3 items-center gap-2 text-center">
+                            <div className={`p-3 rounded-xl border ${!sess.isDraw && p1.score > p2.score ? 'bg-[#FFF9E6] border-[#F4C85A]' : 'bg-[#F4F7FA] border-transparent'}`}>
+                              <div className="flex justify-center mb-1">
+                                <AvatarBadge avatar={p1.avatar} size="sm" />
+                              </div>
+                              <p className="font-display font-extrabold text-sm text-[#24394D] truncate">{p1.name}</p>
+                              <p className="font-display text-xl font-extrabold text-[#1677B8] tabular-nums">{p1.score}</p>
+                              <p className="text-[11px] font-semibold text-[#24394D]/65">{p1.accuracy}% akurasi</p>
+                            </div>
+
+                            <div className="space-y-1">
+                              <span className="font-display font-extrabold text-xs text-[#24394D]/50">VS</span>
+                              <div className={`px-2 py-1 rounded-lg text-[11px] font-extrabold ${sess.isDraw ? 'bg-[#E3F4FC] text-[#1677B8]' : 'bg-[#E7F5E5] text-[#3B7334]'}`}>
+                                {sess.isDraw ? 'SERI' : `Juara: ${sess.winnerName}`}
+                              </div>
+                            </div>
+
+                            <div className={`p-3 rounded-xl border ${!sess.isDraw && p2.score > p1.score ? 'bg-[#FFF9E6] border-[#F4C85A]' : 'bg-[#F4F7FA] border-transparent'}`}>
+                              <div className="flex justify-center mb-1">
+                                <AvatarBadge avatar={p2.avatar} size="sm" />
+                              </div>
+                              <p className="font-display font-extrabold text-sm text-[#24394D] truncate">{p2.name}</p>
+                              <p className="font-display text-xl font-extrabold text-[#9A6700] tabular-nums">{p2.score}</p>
+                              <p className="text-[11px] font-semibold text-[#24394D]/65">{p2.accuracy}% akurasi</p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ================= TAB: CLASSROOM CHAMPIONSHIP ================= */}
+            {activeTab === 'classroom' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-1.5">
+                    <p className="text-xs font-bold text-[#1677B8]">Skor Tertinggi Kelas</p>
+                    <p className="font-display text-xl font-extrabold text-[#24394D]">
+                      {classroomAnalytics.topScorer?.participantName || '-'}
+                    </p>
+                    <p className="text-sm font-bold text-[#4F8A47] tabular-nums">
+                      {classroomAnalytics.topScorer
+                        ? `${classroomAnalytics.topScorer.score} Poin (${classroomAnalytics.topScorer.mode.toUpperCase()})`
+                        : 'Belum ada data'}
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-1.5">
+                    <p className="text-xs font-bold text-[#4F8A47]">Tim Squad Terbaik</p>
+                    <p className="font-display text-xl font-extrabold text-[#24394D]">
+                      {classroomAnalytics.bestSquad?.participantName || '-'}
+                    </p>
+                    <p className="text-sm font-bold text-[#1677B8] tabular-nums">
+                      {classroomAnalytics.bestSquad
+                        ? `${classroomAnalytics.bestSquad.score} Poin`
+                        : 'Belum ada sesi Squad'}
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-1.5">
+                    <p className="text-xs font-bold text-[#9A6700]">Akurasi Tertinggi</p>
+                    <p className="font-display text-xl font-extrabold text-[#24394D]">
+                      {classroomAnalytics.highestAccuracy?.participantName || '-'}
+                    </p>
+                    <p className="text-sm font-bold text-[#4F8A47] tabular-nums">
+                      {classroomAnalytics.highestAccuracy
+                        ? `${classroomAnalytics.highestAccuracy.accuracy}% tepat`
+                        : '-'}
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-1.5">
+                    <p className="text-xs font-bold text-[#B42318]">Topik Perlu Diulang</p>
+                    <p className="font-display text-sm font-extrabold text-[#24394D] leading-snug">
+                      {classroomAnalytics.mostMissedTopic}
+                    </p>
+                    <p className="text-xs text-[#24394D]/65">
+                      Total sesi tuntas: {classroomAnalytics.totalSessions}
+                    </p>
+                  </div>
+                </div>
+
+                {/* All Mixed Leaderboard Entries */}
+                <div className="bg-white rounded-2xl p-5 border border-[#24394D]/12 space-y-3">
+                  <h3 className="font-display text-lg font-extrabold text-[#24394D] inline-flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-[#4F8A47]" />
+                    Gabungan Juara Semua Mode
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {filteredEntries.slice(0, 10).map((entry, idx) => (
+                      <div
+                        key={entry.id}
+                        className="p-3.5 rounded-xl bg-[#F4F7FA] border border-[#24394D]/10 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="font-display font-extrabold text-sm text-[#1677B8] w-6">
+                            #{idx + 1}
+                          </span>
+                          <AvatarBadge avatar={entry.avatar} size="sm" />
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm text-[#24394D] truncate">
+                              {entry.participantName}
+                            </p>
+                            <p className="text-[11px] font-semibold text-[#24394D]/65 uppercase">
+                              {entry.mode} · {entry.accuracy}% akurasi
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-display font-extrabold text-base text-[#1677B8] tabular-nums shrink-0">
+                          {entry.score}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* CONFIRM CLEAR DIALOG */}
+      {confirmClear && (
+        <div className="fixed inset-0 z-50 bg-[#24394D]/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 border border-[#24394D]/15 shadow-xl">
+            <div className="flex items-center gap-2 text-red-700 font-display font-extrabold text-lg">
+              <AlertTriangle className="w-5 h-5" />
+              <span>Hapus Data Leaderboard Lokal?</span>
+            </div>
+            <p className="text-xs sm:text-sm text-[#24394D]/75">
+              Seluruh catatan skor leaderboard di browser ini akan dikosongkan.
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="flex-1 py-2.5 rounded-xl bg-[#F4F7FA] text-xs font-extrabold text-[#24394D] cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearDemoLeaderboard();
+                  setConfirmClear(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 text-xs font-extrabold text-white cursor-pointer"
+              >
+                Ya, Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
